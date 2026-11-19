@@ -1,0 +1,32 @@
+name: course-management
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: courses
+      POSTGRES_USER: course
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-course-local}
+    ports:
+      - "127.0.0.1:${DB_PORT:-55432}:5432"
+    volumes:
+      - course-data:/var/lib/postgresql/data
+      - ./deploy/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U course -d courses"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1:${CACHE_PORT:-56379}:6379"
+    volumes:
+      - course-sessions:/data
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  course-data:
+  course-sessions:
