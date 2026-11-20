@@ -19,6 +19,17 @@ class StudentEnrollmentController {
         return enrollment.workspace(Long.parseLong(jwt.getSubject()),termId);
     }
 
+    @PutMapping("/notices/{change}/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void readNotice(@AuthenticationPrincipal Jwt jwt, @PathVariable long change) {
+        enrollment.markNoticeRead(Long.parseLong(jwt.getSubject()), change);
+    }
+
+    @GetMapping("/enrollment-events")
+    java.util.List<Event> events(@AuthenticationPrincipal Jwt jwt, @RequestParam long termId) {
+        return enrollment.events(Long.parseLong(jwt.getSubject()),termId);
+    }
+
     @PutMapping("/enrollments/{section}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void enroll(@AuthenticationPrincipal Jwt jwt,@PathVariable long section) {

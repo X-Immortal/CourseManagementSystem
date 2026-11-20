@@ -24,6 +24,7 @@ public final class EnrollmentModels {
     public record Entry(Section section, List<Slot> slots, Check check) {}
     public record Notice(long id, long sectionId, String name, String kind, String weeks, int weekday,
             int firstPeriod, int lastPeriod, String room, Integer newWeekday, Integer newFirstPeriod,
-            Integer newLastPeriod, String newRoom, String reason, Instant decidedAt) {}
+            Integer newLastPeriod, String newRoom, String reason, Instant decidedAt, boolean unread) {}
+    public record Event(long id, String action, String detail, Instant occurredAt) {}
     public record Workspace(List<Entry> entries, List<Notice> notices, Instant checkedAt) {}
 }

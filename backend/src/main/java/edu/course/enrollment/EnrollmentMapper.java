@@ -29,14 +29,31 @@ interface EnrollmentMapper {
 
     @Select("""
         SELECT c.id,s.id AS section_id,k.name,c.kind,array_to_string(c.weeks,',') AS weeks,
-          m.weekday,m.first_period,m.last_period,m.room,c.new_weekday,c.new_first_period,c.new_last_period,
-          c.new_room,c.reason,c.decided_at
+          c.original_weekday AS weekday,c.original_first_period AS first_period,c.original_last_period AS last_period,c.original_room AS room,c.new_weekday,c.new_first_period,c.new_last_period,
+          c.new_room,c.reason,c.decided_at,r.read_at IS NULL AS unread
         FROM teaching_change c JOIN meeting m ON c.meeting_id=m.id JOIN section s ON m.section_id=s.id
           JOIN course k ON k.id=s.course_id JOIN enrollment e ON e.section_id=s.id
+          LEFT JOIN change_notice_read r ON r.change_id=c.id AND r.student_id=e.student_id
         WHERE c.status='PUBLISHED' AND e.active AND e.student_id=#{student} AND s.term_id=#{term}
         ORDER BY c.decided_at DESC,c.id DESC
         """)
     List<Notice> notices(long term,long student);
+
+    @Insert("""
+        INSERT INTO change_notice_read(change_id,student_id)
+        SELECT c.id,e.student_id FROM teaching_change c JOIN meeting m ON c.meeting_id=m.id
+          JOIN enrollment e ON e.section_id=m.section_id
+        WHERE c.id=#{change} AND c.status='PUBLISHED' AND e.active AND e.student_id=#{student}
+        ON CONFLICT DO NOTHING
+        """)
+    void markRead(long change, long student);
+
+    @Select("""
+        SELECT a.id,a.action,a.detail,a.occurred_at FROM activity a JOIN section s ON s.id=a.section_id
+        WHERE a.actor_id=#{student} AND a.action IN ('ENROLL','DROP') AND s.term_id=#{term}
+        ORDER BY a.occurred_at DESC,a.id DESC
+        """)
+    List<Event> events(long student, long term);
 
     @Select("SELECT t.id FROM term t JOIN section s ON s.term_id=t.id WHERE s.id=#{section} FOR SHARE OF t")
     Long lockTerm(long section);

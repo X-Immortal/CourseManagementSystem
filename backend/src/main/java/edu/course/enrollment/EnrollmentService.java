@@ -33,6 +33,14 @@ public class EnrollmentService {
         return new Workspace(entries,mapper.notices(term,student),now);
     }
 
+    public void markNoticeRead(long student, long change) {
+        mapper.markRead(change, student);
+    }
+
+    public List<Event> events(long student, long term) {
+        return mapper.events(student, term);
+    }
+
     private record Collision(long id,String name,Source source,int weekday,int first,int last) {}
 
     private Check check(Account student, Section target, Map<Long,List<Slot>> slots,

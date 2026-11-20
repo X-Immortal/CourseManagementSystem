@@ -23,8 +23,11 @@ INSERT INTO section(id,course_id,term_id,teacher_id,class_code,campus,capacity,t
 (8,7,2,2,'01','鼓楼',20,'FLEXIBLE','PUBLISHED','调研报告 100%','',''),
 (9,8,2,5,'01','仙林',20,'UNSCHEDULED','PUBLISHED','','',''),
 (10,9,2,2,'01','鼓楼',20,'FIXED','PUBLISHED','课程设计 100%','',''),
-(11,10,2,5,'01','鼓楼',18,'FIXED','DRAFT','','','');
-UPDATE section SET required_major='设计学' WHERE id=2;
+(11,10,2,5,'01','鼓楼',18,'FIXED','DRAFT','','',''),
+(12,6,2,2,'01','鼓楼',24,'FIXED','PUBLISHED','体能测试与课堂实践','',''),
+(13,8,2,5,'02','仙林',12,'FIXED','PUBLISHED','材料研究报告','','');
+UPDATE section SET required_major='设计学' WHERE id=13;
+UPDATE section SET drop_deadline=now()-interval '1 day' WHERE id=10;
 UPDATE section SET content_updated_at=now() WHERE assessment<>'';
 INSERT INTO meeting(section_id,weekday,first_period,last_period,weeks,room) VALUES
 (1,2,2,4,ARRAY(SELECT generate_series(1,18)),'南园 204'),
@@ -33,11 +36,14 @@ INSERT INTO meeting(section_id,weekday,first_period,last_period,weeks,room) VALU
 (4,5,3,4,ARRAY(SELECT generate_series(1,18)),'艺术楼 301'),
 (5,3,3,4,ARRAY(SELECT generate_series(2,18,2)),'南园 405'),
 (6,4,1,2,ARRAY(SELECT generate_series(1,16)),'实验楼 402'),
+(6,6,7,8,ARRAY[7,11,15],'实验楼 402'),
 (7,1,3,4,ARRAY(SELECT generate_series(1,18)),'田径场'),
 (10,3,3,4,ARRAY(SELECT generate_series(1,17,2)),'南园 301'),
-(11,6,1,2,ARRAY[3,7,11],'文科楼 105');
+(11,6,1,2,ARRAY[3,7,11],'文科楼 105'),
+(12,5,1,2,ARRAY(SELECT generate_series(1,16)),'田径场'),
+(13,1,7,8,ARRAY[2,6,10,14],'设计楼 102');
 INSERT INTO enrollment(student_id,section_id,source) VALUES
 (1,1,'ASSIGNED'),(1,10,'SELF'),(4,4,'SELF'),(1,7,'SELF');
 ALTER TABLE term ALTER COLUMN id RESTART WITH 3;
 ALTER TABLE course ALTER COLUMN id RESTART WITH 11;
-ALTER TABLE section ALTER COLUMN id RESTART WITH 12;
+ALTER TABLE section ALTER COLUMN id RESTART WITH 14;
