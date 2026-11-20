@@ -1,0 +1,3278 @@
+openapi: 3.1.0
+info:
+  title: 高校课程与选课管理系统
+  version: "1.0"
+servers:
+- url: /api
+security:
+- bearerAuth: []
+paths:
+  /teacher/sections/{sectionId}/content:
+    put:
+      tags:
+      - teacher-catalog-controller
+      operationId: updateMySectionContent
+      parameters:
+      - name: sectionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeacherContentUpdateRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SectionItem"
+  /teacher/progress/sections/{id}/drafts:
+    put:
+      tags:
+      - teacher-progress-controller
+      operationId: drafts
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveResultsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TeacherSectionRoster"
+  /student/notices/{change}/read:
+    put:
+      tags:
+      - student-enrollment-controller
+      operationId: readNotice
+      parameters:
+      - name: change
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: No Content
+  /student/enrollments/{section}:
+    put:
+      tags:
+      - student-enrollment-controller
+      operationId: enroll
+      parameters:
+      - name: section
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: No Content
+    delete:
+      tags:
+      - student-enrollment-controller
+      operationId: drop
+      parameters:
+      - name: section
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "204":
+          description: No Content
+  /admin/terms/{termId}:
+    put:
+      tags:
+      - admin-catalog-controller
+      operationId: updateTerm
+      parameters:
+      - name: termId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TermUpsertRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TermSummary"
+  /admin/sections/{sectionId}:
+    get:
+      tags:
+      - admin-catalog-controller
+      operationId: getSection
+      parameters:
+      - name: sectionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SectionItem"
+    put:
+      tags:
+      - admin-catalog-controller
+      operationId: updateSection
+      parameters:
+      - name: sectionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SectionUpsertRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SectionItem"
+  /admin/progress/programs/{id}:
+    put:
+      tags:
+      - admin-progress-controller
+      operationId: updateProgram
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProgramInput"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminProgramWorkspace"
+  /admin/progress/categories/{id}:
+    put:
+      tags:
+      - admin-progress-controller
+      operationId: category
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCategoryRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminProgramWorkspace"
+  /admin/progress/categories/{id}/courses:
+    put:
+      tags:
+      - admin-progress-controller
+      operationId: course
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertCategoryCourseRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminProgramWorkspace"
+  /admin/courses/{courseId}:
+    put:
+      tags:
+      - admin-catalog-controller
+      operationId: updateCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CourseUpsertRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CourseItem"
+  /teacher/progress/sections/{id}/submit:
+    post:
+      tags:
+      - teacher-progress-controller
+      operationId: submit
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitResultsRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TeacherSectionRoster"
+  /teacher/changes:
+    get:
+      tags:
+      - change-controller
+      operationId: teacherBoard
+      parameters:
+      - name: termId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Board"
+    post:
+      tags:
+      - change-controller
+      operationId: propose
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Request"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                type: integer
+                format: int64
+  /auth/{portal}/refresh:
+    post:
+      tags:
+      - session-controller
+      operationId: refresh
+      parameters:
+      - name: portal
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: course_refresh
+        in: cookie
+        required: false
+        schema:
+          type: string
+      - name: X-Requested-With
+        in: header
+        required: true
+        schema:
+          type: string
+          enum:
+          - CourseManagementSystem
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Session"
+      security: []
+  /auth/{portal}/logout:
+    post:
+      tags:
+      - session-controller
+      operationId: logout
+      parameters:
+      - name: portal
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: course_refresh
+        in: cookie
+        required: false
+        schema:
+          type: string
+      - name: X-Requested-With
+        in: header
+        required: true
+        schema:
+          type: string
+          enum:
+          - CourseManagementSystem
+      responses:
+        "200":
+          description: OK
+      security: []
+  /auth/{portal}/login:
+    post:
+      tags:
+      - session-controller
+      operationId: login
+      parameters:
+      - name: portal
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Requested-With
+        in: header
+        required: true
+        schema:
+          type: string
+          enum:
+          - CourseManagementSystem
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Login"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Session"
+      security: []
+  /admin/terms:
+    get:
+      tags:
+      - admin-catalog-controller
+      operationId: listAdminTerms
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminTermItem"
+    post:
+      tags:
+      - admin-catalog-controller
+      operationId: createTerm
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TermUpsertRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TermSummary"
+  /admin/sections:
+    get:
+      tags:
+      - admin-catalog-controller
+      operationId: listSections
+      parameters:
+      - name: termId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+          - CLOSED
+          - CANCELLED
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SectionItem"
+    post:
+      tags:
+      - admin-catalog-controller
+      operationId: createSection
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SectionUpsertRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SectionItem"
+  /admin/sections/{sectionId}/publish:
+    post:
+      tags:
+      - admin-catalog-controller
+      operationId: publishSection
+      parameters:
+      - name: sectionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SectionItem"
+  /admin/sections/{sectionId}/close:
+    post:
+      tags:
+      - admin-catalog-controller
+      operationId: closeSection
+      parameters:
+      - name: sectionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseSectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SectionItem"
+  /admin/sections/{sectionId}/cancel:
+    post:
+      tags:
+      - admin-catalog-controller
+      operationId: cancelSection
+      parameters:
+      - name: sectionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelSectionRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CancelSectionResult"
+  /admin/progress/results:
+    get:
+      tags:
+      - admin-progress-controller
+      operationId: results
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: termId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: studentId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminResultWorkspace"
+    post:
+      tags:
+      - admin-progress-controller
+      operationId: record
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectResultRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminResultItem"
+  /admin/progress/results/{id}/return:
+    post:
+      tags:
+      - admin-progress-controller
+      operationId: returnResult
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReturnResultRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminResultItem"
+  /admin/progress/results/{id}/correct:
+    post:
+      tags:
+      - admin-progress-controller
+      operationId: correct
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CorrectResultRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminResultItem"
+  /admin/progress/results/{id}/confirm:
+    post:
+      tags:
+      - admin-progress-controller
+      operationId: confirm
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmResultRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminResultItem"
+  /admin/progress/programs:
+    get:
+      tags:
+      - admin-progress-controller
+      operationId: programs
+      parameters:
+      - name: programId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminProgramWorkspace"
+    post:
+      tags:
+      - admin-progress-controller
+      operationId: createProgram
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProgramInput"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminProgramWorkspace"
+  /admin/progress/programs/{id}/categories:
+    post:
+      tags:
+      - admin-progress-controller
+      operationId: createCategory
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCategoryRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminProgramWorkspace"
+  /admin/courses:
+    get:
+      tags:
+      - admin-catalog-controller
+      operationId: listCourses
+      parameters:
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: department
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: category
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CourseItem"
+    post:
+      tags:
+      - admin-catalog-controller
+      operationId: createCourse
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CourseUpsertRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CourseItem"
+  /admin/changes:
+    get:
+      tags:
+      - change-controller
+      operationId: adminBoard
+      parameters:
+      - name: termId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Board"
+    post:
+      tags:
+      - change-controller
+      operationId: publish
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Request"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            '*/*':
+              schema:
+                type: integer
+                format: int64
+  /admin/changes/{id}/decision:
+    post:
+      tags:
+      - change-controller
+      operationId: decide
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Decision"
+        required: true
+      responses:
+        "204":
+          description: No Content
+  /workspace-context:
+    get:
+      tags:
+      - workspace-context-controller
+      operationId: context
+      parameters:
+      - name: termId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TermContext"
+  /terms:
+    get:
+      tags:
+      - term-controller
+      operationId: listTerms
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TermSummary"
+  /teacher/sections:
+    get:
+      tags:
+      - teacher-catalog-controller
+      operationId: listMySections
+      parameters:
+      - name: termId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SectionItem"
+  /teacher/sections/{sectionId}:
+    get:
+      tags:
+      - teacher-catalog-controller
+      operationId: getMySection
+      parameters:
+      - name: sectionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SectionItem"
+  /teacher/sections/{sectionId}/roster:
+    get:
+      tags:
+      - teacher-catalog-controller
+      operationId: getMyRoster
+      parameters:
+      - name: sectionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: keyword
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: source
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - SELF
+          - ASSIGNED
+      - name: major
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: entryYear
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/RosterResponse"
+  /teacher/progress/sections:
+    get:
+      tags:
+      - teacher-progress-controller
+      operationId: sections
+      parameters:
+      - name: termId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TeacherSectionListResponse"
+  /teacher/progress/sections/{id}:
+    get:
+      tags:
+      - teacher-progress-controller
+      operationId: roster
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/TeacherSectionRoster"
+  /student/workspace:
+    get:
+      tags:
+      - student-enrollment-controller
+      operationId: workspace
+      parameters:
+      - name: termId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/Workspace"
+  /student/progress:
+    get:
+      tags:
+      - student-progress-controller
+      operationId: overview
+      parameters:
+      - name: programId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/StudentProgressOverview"
+  /student/progress/results/{id}:
+    get:
+      tags:
+      - student-progress-controller
+      operationId: trace
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ResultTraceDetail"
+  /student/enrollment-events:
+    get:
+      tags:
+      - student-enrollment-controller
+      operationId: events
+      parameters:
+      - name: termId
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Event"
+  /admin/teachers:
+    get:
+      tags:
+      - admin-catalog-controller
+      operationId: listTeachers
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeacherOption"
+  /admin/sections/{sectionId}/publish-preview:
+    get:
+      tags:
+      - admin-catalog-controller
+      operationId: previewPublish
+      parameters:
+      - name: sectionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/PublishPreviewResponse"
+  /admin/sections/{sectionId}/impact:
+    get:
+      tags:
+      - admin-catalog-controller
+      operationId: getSectionImpact
+      parameters:
+      - name: sectionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/SectionImpactResponse"
+  /admin/progress/results/{id}/corrections:
+    get:
+      tags:
+      - admin-progress-controller
+      operationId: corrections
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CorrectionLogItem"
+  /admin/activities:
+    get:
+      tags:
+      - admin-catalog-controller
+      operationId: listActivities
+      parameters:
+      - name: sectionId
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+  /admin/progress/categories/{id}/courses/{courseId}:
+    delete:
+      tags:
+      - admin-progress-controller
+      operationId: removeCourse
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: courseId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/AdminProgramWorkspace"
+components:
+  schemas:
+    TeacherContentUpdateRequest:
+      type: object
+      properties:
+        syllabus:
+          type: string
+          maxLength: 8000
+          minLength: 0
+        assessment:
+          type: string
+          maxLength: 2000
+          minLength: 0
+        calendar:
+          type: string
+          maxLength: 8000
+          minLength: 0
+    EffectiveMeetingSummary:
+      type: object
+      properties:
+        meetingId:
+          type: integer
+          format: int64
+        weekday:
+          type: integer
+          format: int32
+        firstPeriod:
+          type: integer
+          format: int32
+        lastPeriod:
+          type: integer
+          format: int32
+        weeks:
+          type: array
+          items:
+            type: integer
+            format: int32
+        room:
+          type: string
+        adjusted:
+          type: boolean
+        formatted:
+          type: string
+    MeetingDto:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        weekday:
+          type: integer
+          format: int32
+        firstPeriod:
+          type: integer
+          format: int32
+        lastPeriod:
+          type: integer
+          format: int32
+        weeks:
+          type: array
+          items:
+            type: integer
+            format: int32
+        room:
+          type: string
+        formatted:
+          type: string
+    SectionItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        courseId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        credits:
+          type: number
+        department:
+          type: string
+        category:
+          type: string
+        courseDescription:
+          type: string
+        termId:
+          type: integer
+          format: int64
+        termName:
+          type: string
+        teacherId:
+          type: integer
+          format: int64
+        teacherUsername:
+          type: string
+        teacherName:
+          type: string
+        classCode:
+          type: string
+        campus:
+          type: string
+        capacity:
+          type: integer
+          format: int32
+        enrolledCount:
+          type: integer
+          format: int32
+        requiredMajor:
+          type: string
+        requiredYear:
+          type: integer
+          format: int32
+        addDeadline:
+          type: string
+          format: date-time
+        dropDeadline:
+          type: string
+          format: date-time
+        timeKind:
+          type: string
+          enum:
+          - FIXED
+          - FLEXIBLE
+          - UNSCHEDULED
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+          - CLOSED
+          - CANCELLED
+        syllabus:
+          type: string
+        assessment:
+          type: string
+        assessmentPending:
+          type: boolean
+        calendar:
+          type: string
+        contentUpdatedAt:
+          type: string
+          format: date-time
+        meetings:
+          type: array
+          items:
+            $ref: "#/components/schemas/MeetingDto"
+        effectiveMeetings:
+          type: array
+          items:
+            $ref: "#/components/schemas/EffectiveMeetingSummary"
+    SaveResultsRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeacherResultEntryInput"
+          minItems: 1
+      required:
+      - items
+    TeacherResultEntryInput:
+      type: object
+      properties:
+        studentId:
+          type: integer
+          format: int64
+        score:
+          type: number
+          maximum: 100
+          minimum: 0
+        gradeLabel:
+          type: string
+          maxLength: 32
+          minLength: 0
+        passed:
+          type: boolean
+        teacherNote:
+          type: string
+          maxLength: 300
+          minLength: 0
+      required:
+      - studentId
+    TeacherRosterItem:
+      type: object
+      properties:
+        studentId:
+          type: integer
+          format: int64
+        studentUsername:
+          type: string
+        studentName:
+          type: string
+        major:
+          type: string
+        entryYear:
+          type: integer
+          format: int32
+        enrollmentSource:
+          type: string
+        resultId:
+          type: integer
+          format: int64
+        score:
+          type: number
+        gradeLabel:
+          type: string
+        passed:
+          type: boolean
+        status:
+          type: string
+        teacherNote:
+          type: string
+        reviewNote:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+        confirmedAt:
+          type: string
+          format: date-time
+        recognizedCredits:
+          type: number
+    TeacherSectionRoster:
+      type: object
+      properties:
+        section:
+          $ref: "#/components/schemas/TeacherSectionSummary"
+        roster:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeacherRosterItem"
+    TeacherSectionSummary:
+      type: object
+      properties:
+        sectionId:
+          type: integer
+          format: int64
+        termId:
+          type: integer
+          format: int64
+        termName:
+          type: string
+        courseId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        catalogCredits:
+          type: number
+        classCode:
+          type: string
+        campus:
+          type: string
+        sectionStatus:
+          type: string
+        enrolledCount:
+          type: integer
+          format: int32
+        draftCount:
+          type: integer
+          format: int32
+        submittedCount:
+          type: integer
+          format: int32
+        confirmedCount:
+          type: integer
+          format: int32
+        returnedCount:
+          type: integer
+          format: int32
+    TermUpsertRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          minLength: 0
+        weekCount:
+          type: integer
+          format: int32
+          maximum: 32
+          minimum: 1
+        startsOn:
+          type: string
+          format: date
+        enrollmentOpens:
+          type: string
+          format: date-time
+        enrollmentCloses:
+          type: string
+          format: date-time
+      required:
+      - enrollmentCloses
+      - enrollmentOpens
+      - name
+      - startsOn
+      - weekCount
+    TermSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        weekCount:
+          type: integer
+          format: int32
+        startsOn:
+          type: string
+          format: date
+        enrollmentOpens:
+          type: string
+          format: date-time
+        enrollmentCloses:
+          type: string
+          format: date-time
+    MeetingInput:
+      type: object
+      properties:
+        weekday:
+          type: integer
+          format: int32
+          maximum: 7
+          minimum: 1
+        firstPeriod:
+          type: integer
+          format: int32
+          maximum: 12
+          minimum: 1
+        lastPeriod:
+          type: integer
+          format: int32
+          maximum: 12
+          minimum: 1
+        weeks:
+          type: array
+          items:
+            type: integer
+            format: int32
+            maximum: 32
+            minimum: 1
+          minItems: 1
+        room:
+          type: string
+          maxLength: 120
+          minLength: 0
+      required:
+      - firstPeriod
+      - lastPeriod
+      - room
+      - weekday
+      - weeks
+    SectionUpsertRequest:
+      type: object
+      properties:
+        courseId:
+          type: integer
+          format: int64
+        termId:
+          type: integer
+          format: int64
+        teacherId:
+          type: integer
+          format: int64
+        classCode:
+          type: string
+          maxLength: 30
+          minLength: 0
+        campus:
+          type: string
+          maxLength: 40
+          minLength: 0
+        capacity:
+          type: integer
+          format: int32
+          minimum: 1
+        requiredMajor:
+          type: string
+          maxLength: 80
+          minLength: 0
+        requiredYear:
+          type: integer
+          format: int32
+          maximum: 2100
+          minimum: 2000
+        addDeadline:
+          type: string
+          format: date-time
+        dropDeadline:
+          type: string
+          format: date-time
+        timeKind:
+          type: string
+          enum:
+          - FIXED
+          - FLEXIBLE
+          - UNSCHEDULED
+        meetings:
+          type: array
+          items:
+            $ref: "#/components/schemas/MeetingInput"
+      required:
+      - campus
+      - capacity
+      - classCode
+      - courseId
+      - teacherId
+      - termId
+      - timeKind
+    ProgramInput:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 60
+          minLength: 0
+        name:
+          type: string
+          maxLength: 120
+          minLength: 0
+        major:
+          type: string
+          maxLength: 100
+          minLength: 0
+        entryYear:
+          type: integer
+          format: int32
+          maximum: 2200
+          minimum: 2000
+        studyType:
+          type: string
+          maxLength: 30
+          minLength: 0
+        totalCredits:
+          type: number
+          maximum: 1000
+          minimum: 0
+        description:
+          type: string
+          maxLength: 1000
+          minLength: 0
+      required:
+      - code
+      - major
+      - name
+      - studyType
+      - totalCredits
+    AdminCategoryCourseItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        categoryId:
+          type: integer
+          format: int64
+        courseId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        catalogCredits:
+          type: number
+        department:
+          type: string
+        isRequired:
+          type: boolean
+        recognizedCredits:
+          type: number
+        recognitionRule:
+          type: string
+    AdminCategoryNode:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        programId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        fullPath:
+          type: string
+        minCredits:
+          type: number
+        minCourses:
+          type: integer
+          format: int32
+        sortOrder:
+          type: integer
+          format: int32
+        notes:
+          type: string
+        poolCredits:
+          type: number
+        poolCourses:
+          type: integer
+          format: int32
+        courses:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminCategoryCourseItem"
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminCategoryNode"
+    AdminProgramWorkspace:
+      type: object
+      properties:
+        programs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProgramOption"
+        selectedProgram:
+          $ref: "#/components/schemas/ProgramOption"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminCategoryNode"
+        allCourses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseOption"
+    CourseOption:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        credits:
+          type: number
+        department:
+          type: string
+        category:
+          type: string
+    ProgramOption:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        major:
+          type: string
+        entryYear:
+          type: integer
+          format: int32
+        studyType:
+          type: string
+        totalCredits:
+          type: number
+        description:
+          type: string
+        isBound:
+          type: boolean
+    UpdateCategoryRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+        minCredits:
+          type: number
+          maximum: 300
+          minimum: 0
+        minCourses:
+          type: integer
+          format: int32
+          minimum: 0
+        notes:
+          type: string
+          maxLength: 500
+          minLength: 0
+      required:
+      - minCourses
+      - minCredits
+      - name
+    UpsertCategoryCourseRequest:
+      type: object
+      properties:
+        courseId:
+          type: integer
+          format: int64
+        isRequired:
+          type: boolean
+        recognizedCredits:
+          type: number
+          maximum: 30
+          minimum: 0
+        recognitionRule:
+          type: string
+          maxLength: 300
+          minLength: 0
+      required:
+      - courseId
+      - isRequired
+    CourseUpsertRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 40
+          minLength: 0
+        name:
+          type: string
+          maxLength: 120
+          minLength: 0
+        credits:
+          type: number
+          minimum: 0.0
+        department:
+          type: string
+          maxLength: 80
+          minLength: 0
+        category:
+          type: string
+          maxLength: 60
+          minLength: 0
+        description:
+          type: string
+          maxLength: 2000
+          minLength: 0
+      required:
+      - category
+      - code
+      - credits
+      - department
+      - name
+    CourseItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        credits:
+          type: number
+        department:
+          type: string
+        category:
+          type: string
+        description:
+          type: string
+        sectionCount:
+          type: integer
+          format: int32
+    SubmitResultsRequest:
+      type: object
+      properties:
+        studentIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+    Request:
+      type: object
+      properties:
+        meetingId:
+          type: integer
+          format: int64
+        weeks:
+          type: array
+          items:
+            type: integer
+            format: int32
+        kind:
+          type: string
+          enum:
+          - CANCEL
+          - MOVE
+          - ROOM
+        weekday:
+          type: integer
+          format: int32
+        firstPeriod:
+          type: integer
+          format: int32
+        lastPeriod:
+          type: integer
+          format: int32
+        room:
+          type: string
+        reason:
+          type: string
+    Session:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        user:
+          $ref: "#/components/schemas/User"
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        displayName:
+          type: string
+        role:
+          type: string
+          enum:
+          - STUDENT
+          - TEACHER
+          - ADMIN
+    Login:
+      type: object
+      properties:
+        username:
+          type: string
+          maxLength: 100
+          minLength: 0
+        password:
+          type: string
+          maxLength: 120
+          minLength: 0
+      required:
+      - password
+      - username
+    CloseSectionRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 0
+        confirmed:
+          type: boolean
+    CancelSectionRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 0
+        confirmed:
+          type: boolean
+      required:
+      - reason
+    CancelSectionResult:
+      type: object
+      properties:
+        section:
+          $ref: "#/components/schemas/SectionItem"
+        droppedCount:
+          type: integer
+          format: int32
+        affectedStudents:
+          type: array
+          items:
+            $ref: "#/components/schemas/RosterStudentItem"
+    RosterStudentItem:
+      type: object
+      properties:
+        studentId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        displayName:
+          type: string
+        major:
+          type: string
+        entryYear:
+          type: integer
+          format: int32
+        source:
+          type: string
+          enum:
+          - SELF
+          - ASSIGNED
+        updatedAt:
+          type: string
+          format: date-time
+    DirectResultRequest:
+      type: object
+      properties:
+        studentId:
+          type: integer
+          format: int64
+        termId:
+          type: integer
+          format: int64
+        courseId:
+          type: integer
+          format: int64
+        score:
+          type: number
+          maximum: 100
+          minimum: 0
+        gradeLabel:
+          type: string
+          maxLength: 32
+          minLength: 0
+        passed:
+          type: boolean
+        recognizedCredits:
+          type: number
+          maximum: 30
+          minimum: 0
+        categoryId:
+          type: integer
+          format: int64
+        recognitionStatus:
+          type: string
+          enum:
+          - NORMAL
+          - PENDING_RECOGNITION
+        recognitionRule:
+          type: string
+          maxLength: 300
+          minLength: 0
+        pendingReason:
+          type: string
+          maxLength: 300
+          minLength: 0
+        reviewNote:
+          type: string
+          maxLength: 300
+          minLength: 0
+      required:
+      - courseId
+      - gradeLabel
+      - passed
+      - recognitionStatus
+      - recognizedCredits
+      - studentId
+      - termId
+    AdminResultItem:
+      type: object
+      properties:
+        resultId:
+          type: integer
+          format: int64
+        studentId:
+          type: integer
+          format: int64
+        studentUsername:
+          type: string
+        studentName:
+          type: string
+        studentMajor:
+          type: string
+        studentEntryYear:
+          type: integer
+          format: int32
+        termId:
+          type: integer
+          format: int64
+        termName:
+          type: string
+        courseId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        sectionId:
+          type: integer
+          format: int64
+        classCode:
+          type: string
+        teacherName:
+          type: string
+        score:
+          type: number
+        gradeLabel:
+          type: string
+        passed:
+          type: boolean
+        status:
+          type: string
+        catalogCredits:
+          type: number
+        recognizedCredits:
+          type: number
+        suggestedRecognizedCredits:
+          type: number
+        categoryId:
+          type: integer
+          format: int64
+        categoryPath:
+          type: string
+        suggestedCategoryId:
+          type: integer
+          format: int64
+        suggestedCategoryPath:
+          type: string
+        recognitionStatus:
+          type: string
+        recognitionRule:
+          type: string
+        suggestedRecognitionRule:
+          type: string
+        pendingReason:
+          type: string
+        teacherNote:
+          type: string
+        reviewNote:
+          type: string
+        submittedAt:
+          type: string
+          format: date-time
+        confirmedByName:
+          type: string
+        confirmedAt:
+          type: string
+          format: date-time
+        correctionCount:
+          type: integer
+          format: int32
+    ReturnResultRequest:
+      type: object
+      properties:
+        reviewNote:
+          type: string
+          maxLength: 300
+          minLength: 0
+      required:
+      - reviewNote
+    CorrectResultRequest:
+      type: object
+      properties:
+        score:
+          type: number
+          maximum: 100
+          minimum: 0
+        gradeLabel:
+          type: string
+          maxLength: 32
+          minLength: 0
+        passed:
+          type: boolean
+        recognizedCredits:
+          type: number
+          maximum: 30
+          minimum: 0
+        categoryId:
+          type: integer
+          format: int64
+        recognitionStatus:
+          type: string
+          enum:
+          - NORMAL
+          - PENDING_RECOGNITION
+        recognitionRule:
+          type: string
+          maxLength: 300
+          minLength: 0
+        pendingReason:
+          type: string
+          maxLength: 300
+          minLength: 0
+        reason:
+          type: string
+          maxLength: 300
+          minLength: 0
+      required:
+      - gradeLabel
+      - passed
+      - reason
+      - recognitionStatus
+      - recognizedCredits
+    ConfirmResultRequest:
+      type: object
+      properties:
+        recognizedCredits:
+          type: number
+          maximum: 30
+          minimum: 0
+        categoryId:
+          type: integer
+          format: int64
+        recognitionStatus:
+          type: string
+          enum:
+          - NORMAL
+          - PENDING_RECOGNITION
+        recognitionRule:
+          type: string
+          maxLength: 300
+          minLength: 0
+        pendingReason:
+          type: string
+          maxLength: 300
+          minLength: 0
+        reviewNote:
+          type: string
+          maxLength: 300
+          minLength: 0
+      required:
+      - recognitionStatus
+      - recognizedCredits
+    CreateCategoryRequest:
+      type: object
+      properties:
+        parentId:
+          type: integer
+          format: int64
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+        minCredits:
+          type: number
+          maximum: 300
+          minimum: 0
+        minCourses:
+          type: integer
+          format: int32
+          minimum: 0
+        sortOrder:
+          type: integer
+          format: int32
+          minimum: 0
+        notes:
+          type: string
+          maxLength: 500
+          minLength: 0
+      required:
+      - minCourses
+      - minCredits
+      - name
+      - sortOrder
+    Decision:
+      type: object
+      properties:
+        approve:
+          type: boolean
+        note:
+          type: string
+    TermContext:
+      type: object
+      properties:
+        termId:
+          type: integer
+          format: int64
+        termName:
+          type: string
+        program:
+          type: string
+        changes:
+          type: integer
+          format: int32
+        results:
+          type: integer
+          format: int32
+    RosterResponse:
+      type: object
+      properties:
+        sectionId:
+          type: integer
+          format: int64
+        totalActive:
+          type: integer
+          format: int32
+        assignedCount:
+          type: integer
+          format: int32
+        selfCount:
+          type: integer
+          format: int32
+        availableMajors:
+          type: array
+          items:
+            type: string
+        availableEntryYears:
+          type: array
+          items:
+            type: integer
+            format: int32
+        students:
+          type: array
+          items:
+            $ref: "#/components/schemas/RosterStudentItem"
+    TeacherSectionListResponse:
+      type: object
+      properties:
+        terms:
+          type: array
+          items:
+            $ref: "#/components/schemas/TermOption"
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeacherSectionSummary"
+    TermOption:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+    Board:
+      type: object
+      properties:
+        lessons:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lesson"
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Item"
+    Item:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        meetingId:
+          type: integer
+          format: int64
+        sectionId:
+          type: integer
+          format: int64
+        courseName:
+          type: string
+        classCode:
+          type: string
+        teacher:
+          type: string
+        weeks:
+          type: string
+        kind:
+          type: string
+          enum:
+          - CANCEL
+          - MOVE
+          - ROOM
+        status:
+          type: string
+          enum:
+          - PENDING
+          - PUBLISHED
+          - REJECTED
+        originalWeekday:
+          type: integer
+          format: int32
+        originalFirstPeriod:
+          type: integer
+          format: int32
+        originalLastPeriod:
+          type: integer
+          format: int32
+        originalRoom:
+          type: string
+        newWeekday:
+          type: integer
+          format: int32
+        newFirstPeriod:
+          type: integer
+          format: int32
+        newLastPeriod:
+          type: integer
+          format: int32
+        newRoom:
+          type: string
+        reason:
+          type: string
+        decisionNote:
+          type: string
+        proposedAt:
+          type: string
+          format: date-time
+        students:
+          type: integer
+          format: int32
+    Lesson:
+      type: object
+      properties:
+        sectionId:
+          type: integer
+          format: int64
+        meetingId:
+          type: integer
+          format: int64
+        courseName:
+          type: string
+        classCode:
+          type: string
+        teacher:
+          type: string
+        campus:
+          type: string
+        weekday:
+          type: integer
+          format: int32
+        firstPeriod:
+          type: integer
+          format: int32
+        lastPeriod:
+          type: integer
+          format: int32
+        room:
+          type: string
+        weeks:
+          type: string
+        students:
+          type: integer
+          format: int32
+    Check:
+      type: object
+      properties:
+        restrictions:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        conflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Overlap"
+        dropRestrictions:
+          type: array
+          items:
+            type: string
+    Entry:
+      type: object
+      properties:
+        section:
+          $ref: "#/components/schemas/Section"
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/Slot"
+        check:
+          $ref: "#/components/schemas/Check"
+    Notice:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        sectionId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        kind:
+          type: string
+        weeks:
+          type: string
+        weekday:
+          type: integer
+          format: int32
+        firstPeriod:
+          type: integer
+          format: int32
+        lastPeriod:
+          type: integer
+          format: int32
+        room:
+          type: string
+        newWeekday:
+          type: integer
+          format: int32
+        newFirstPeriod:
+          type: integer
+          format: int32
+        newLastPeriod:
+          type: integer
+          format: int32
+        newRoom:
+          type: string
+        reason:
+          type: string
+        decidedAt:
+          type: string
+          format: date-time
+        unread:
+          type: boolean
+    Overlap:
+      type: object
+      properties:
+        sectionId:
+          type: integer
+          format: int64
+        course:
+          type: string
+        source:
+          type: string
+          enum:
+          - SELF
+          - ASSIGNED
+        weekday:
+          type: integer
+          format: int32
+        firstPeriod:
+          type: integer
+          format: int32
+        lastPeriod:
+          type: integer
+          format: int32
+        weeks:
+          type: array
+          items:
+            type: integer
+            format: int32
+    Section:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        courseId:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        credits:
+          type: number
+        department:
+          type: string
+        category:
+          type: string
+        description:
+          type: string
+        classCode:
+          type: string
+        teacher:
+          type: string
+        campus:
+          type: string
+        capacity:
+          type: integer
+          format: int32
+        occupied:
+          type: integer
+          format: int32
+        requiredMajor:
+          type: string
+        requiredYear:
+          type: integer
+          format: int32
+        addDeadline:
+          type: string
+          format: date-time
+        dropDeadline:
+          type: string
+          format: date-time
+        opens:
+          type: string
+          format: date-time
+        closes:
+          type: string
+          format: date-time
+        timeKind:
+          type: string
+          enum:
+          - FIXED
+          - FLEXIBLE
+          - UNSCHEDULED
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+          - CLOSED
+          - CANCELLED
+        syllabus:
+          type: string
+        assessment:
+          type: string
+        calendar:
+          type: string
+        contentUpdatedAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum:
+          - SELF
+          - ASSIGNED
+    Slot:
+      type: object
+      properties:
+        sectionId:
+          type: integer
+          format: int64
+        meetingId:
+          type: integer
+          format: int64
+        week:
+          type: integer
+          format: int32
+        weekday:
+          type: integer
+          format: int32
+        firstPeriod:
+          type: integer
+          format: int32
+        lastPeriod:
+          type: integer
+          format: int32
+        room:
+          type: string
+        changeId:
+          type: integer
+          format: int64
+    Workspace:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/Entry"
+        notices:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notice"
+        checkedAt:
+          type: string
+          format: date-time
+    CategoryCourseItem:
+      type: object
+      properties:
+        courseId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        catalogCredits:
+          type: number
+        recognizedCredits:
+          type: number
+        recognitionRule:
+          type: string
+        isRequired:
+          type: boolean
+        studentStatus:
+          type: string
+    CategoryProgressNode:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        fullPath:
+          type: string
+        minCredits:
+          type: number
+        minCourses:
+          type: integer
+          format: int32
+        notes:
+          type: string
+        completedCredits:
+          type: number
+        completedCourses:
+          type: integer
+          format: int32
+        inProgressCredits:
+          type: number
+        inProgressCourses:
+          type: integer
+          format: int32
+        remainingCredits:
+          type: number
+        remainingCourses:
+          type: integer
+          format: int32
+        poolCredits:
+          type: number
+        poolCourses:
+          type: integer
+          format: int32
+        missingRequiredCourses:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissingRequiredCourse"
+        courses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryCourseItem"
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryProgressNode"
+    MissingRequiredCourse:
+      type: object
+      properties:
+        courseId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        catalogCredits:
+          type: number
+    ProgressSummary:
+      type: object
+      properties:
+        requiredTotalCredits:
+          type: number
+        completedCredits:
+          type: number
+        completedCourses:
+          type: integer
+          format: int32
+        inProgressCredits:
+          type: number
+        inProgressCourses:
+          type: integer
+          format: int32
+        remainingCredits:
+          type: number
+        pendingRecognitionCredits:
+          type: number
+        pendingRecognitionCourses:
+          type: integer
+          format: int32
+        failedCourses:
+          type: integer
+          format: int32
+        pendingConfirmationCourses:
+          type: integer
+          format: int32
+    StudentInProgressItem:
+      type: object
+      properties:
+        enrollmentId:
+          type: integer
+          format: int64
+        sectionId:
+          type: integer
+          format: int64
+        termId:
+          type: integer
+          format: int64
+        termName:
+          type: string
+        courseId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        catalogCredits:
+          type: number
+        classCode:
+          type: string
+        campus:
+          type: string
+        teacherName:
+          type: string
+        enrollmentSource:
+          type: string
+        resultStatus:
+          type: string
+        categoryPath:
+          type: string
+    StudentInfo:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        displayName:
+          type: string
+        major:
+          type: string
+        entryYear:
+          type: integer
+          format: int32
+    StudentProgressOverview:
+      type: object
+      properties:
+        student:
+          $ref: "#/components/schemas/StudentInfo"
+        program:
+          $ref: "#/components/schemas/ProgramOption"
+        availablePrograms:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProgramOption"
+        summary:
+          $ref: "#/components/schemas/ProgressSummary"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryProgressNode"
+        completedRecords:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudentResultItem"
+        inProgressRecords:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudentInProgressItem"
+        failedRecords:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudentResultItem"
+        pendingRecognitionRecords:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudentResultItem"
+    StudentResultItem:
+      type: object
+      properties:
+        resultId:
+          type: integer
+          format: int64
+        termId:
+          type: integer
+          format: int64
+        termName:
+          type: string
+        courseId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        sectionId:
+          type: integer
+          format: int64
+        classCode:
+          type: string
+        teacherName:
+          type: string
+        score:
+          type: number
+        gradeLabel:
+          type: string
+        passed:
+          type: boolean
+        catalogCredits:
+          type: number
+        recognizedCredits:
+          type: number
+        creditDifference:
+          type: boolean
+        categoryId:
+          type: integer
+          format: int64
+        categoryPath:
+          type: string
+        recognitionStatus:
+          type: string
+        recognitionRule:
+          type: string
+        pendingReason:
+          type: string
+        confirmedByName:
+          type: string
+        confirmedAt:
+          type: string
+          format: date-time
+        correctionCount:
+          type: integer
+          format: int32
+    CorrectionLogItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        resultId:
+          type: integer
+          format: int64
+        prevScore:
+          type: number
+        newScore:
+          type: number
+        prevPassed:
+          type: boolean
+        newPassed:
+          type: boolean
+        prevRecognizedCredits:
+          type: number
+        newRecognizedCredits:
+          type: number
+        prevCategoryId:
+          type: integer
+          format: int64
+        prevCategoryPath:
+          type: string
+        newCategoryId:
+          type: integer
+          format: int64
+        newCategoryPath:
+          type: string
+        prevRecognitionStatus:
+          type: string
+        newRecognitionStatus:
+          type: string
+        prevRecognitionRule:
+          type: string
+        newRecognitionRule:
+          type: string
+        reason:
+          type: string
+        correctedBy:
+          type: integer
+          format: int64
+        correctedByName:
+          type: string
+        correctedAt:
+          type: string
+          format: date-time
+    ResultTraceDetail:
+      type: object
+      properties:
+        record:
+          $ref: "#/components/schemas/StudentResultItem"
+        corrections:
+          type: array
+          items:
+            $ref: "#/components/schemas/CorrectionLogItem"
+    Event:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        action:
+          type: string
+        detail:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+    AdminTermItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        weekCount:
+          type: integer
+          format: int32
+        startsOn:
+          type: string
+          format: date
+        enrollmentOpens:
+          type: string
+          format: date-time
+        enrollmentCloses:
+          type: string
+          format: date-time
+        roundStatus:
+          type: string
+        sectionCount:
+          type: integer
+          format: int32
+        publishedCount:
+          type: integer
+          format: int32
+    TeacherOption:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        displayName:
+          type: string
+    PublishPreviewResponse:
+      type: object
+      properties:
+        sectionId:
+          type: integer
+          format: int64
+        currentStatus:
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+          - CLOSED
+          - CANCELLED
+        canPublish:
+          type: boolean
+        blockers:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        teacherConflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduleConflictItem"
+        roomConflicts:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScheduleConflictItem"
+        studentPreview:
+          $ref: "#/components/schemas/StudentViewPreview"
+    ScheduleConflictItem:
+      type: object
+      properties:
+        conflictType:
+          type: string
+        conflictSectionId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        classCode:
+          type: string
+        teacherName:
+          type: string
+        campus:
+          type: string
+        room:
+          type: string
+        weekday:
+          type: integer
+          format: int32
+        firstPeriod:
+          type: integer
+          format: int32
+        lastPeriod:
+          type: integer
+          format: int32
+        overlapWeeks:
+          type: array
+          items:
+            type: integer
+            format: int32
+        summary:
+          type: string
+    StudentViewPreview:
+      type: object
+      properties:
+        sectionId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        credits:
+          type: number
+        department:
+          type: string
+        category:
+          type: string
+        classCode:
+          type: string
+        teacherName:
+          type: string
+        campus:
+          type: string
+        enrolledCount:
+          type: integer
+          format: int32
+        capacity:
+          type: integer
+          format: int32
+        remainingSeats:
+          type: integer
+          format: int32
+        timeKind:
+          type: string
+          enum:
+          - FIXED
+          - FLEXIBLE
+          - UNSCHEDULED
+        timeKindLabel:
+          type: string
+        meetingSummaries:
+          type: array
+          items:
+            type: string
+        scheduleNotice:
+          type: string
+        assessmentSummary:
+          type: string
+        assessmentPending:
+          type: boolean
+        eligibilitySummary:
+          type: string
+        windowSummary:
+          type: string
+        contentUpdatedAt:
+          type: string
+          format: date-time
+    SectionImpactResponse:
+      type: object
+      properties:
+        sectionId:
+          type: integer
+          format: int64
+        courseCode:
+          type: string
+        courseName:
+          type: string
+        classCode:
+          type: string
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+          - CLOSED
+          - CANCELLED
+        enrolledCount:
+          type: integer
+          format: int32
+        assignedCount:
+          type: integer
+          format: int32
+        selfCount:
+          type: integer
+          format: int32
+        affectedStudents:
+          type: array
+          items:
+            $ref: "#/components/schemas/RosterStudentItem"
+    AdminResultWorkspace:
+      type: object
+      properties:
+        terms:
+          type: array
+          items:
+            $ref: "#/components/schemas/TermOption"
+        students:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudentOption"
+        courses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseOption"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/FlatCategoryOption"
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminResultItem"
+    FlatCategoryOption:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        programId:
+          type: integer
+          format: int64
+        programName:
+          type: string
+        name:
+          type: string
+        fullPath:
+          type: string
+    StudentOption:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        displayName:
+          type: string
+        major:
+          type: string
+        entryYear:
+          type: integer
+          format: int32
+    ActivityItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        actorId:
+          type: integer
+          format: int64
+        actorName:
+          type: string
+        actorRole:
+          type: string
+        action:
+          type: string
+        sectionId:
+          type: integer
+          format: int64
+        sectionLabel:
+          type: string
+        subjectId:
+          type: integer
+          format: int64
+        subjectName:
+          type: string
+        detail:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
