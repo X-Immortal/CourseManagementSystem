@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory, type RouteRecordRaw, type Router } from 'vue-router';
-import ExtensionPlaceholderView from '../components/ExtensionPlaceholderView.vue';
 import PortalLoginView from '../components/PortalLoginView.vue';
 import PortalShell from '../components/PortalShell.vue';
 import type { PortalAuthModule } from '../stores/auth';
@@ -33,14 +32,13 @@ export function createPortalRouter(options: CreatePortalRouterOptions): Router {
     ...routeDefs.map<RouteRecordRaw>((def) => ({
       path: def.path.replace(/^\//, ''),
       name: def.name,
-      component: ExtensionPlaceholderView,
+      ...(def.alias && { alias: def.alias }),
+      component: def.component,
       props: {
         authModule,
       },
       meta: {
         title: def.title,
-        summary: def.summary,
-        section: def.section,
       },
     })),
   ];

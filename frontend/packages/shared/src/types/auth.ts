@@ -28,18 +28,14 @@ export interface ProblemDetail {
   [key: string]: unknown;
 }
 
-export interface PortalRouteMeta {
-  title: string;
-  summary: string;
-  section?: string;
-}
-
 export interface PortalRouteDefinition {
+  alias?: string[];
+  component:
+    | import('vue-router').RouteComponent
+    | (() => Promise<{ default: import('vue-router').RouteComponent }>);
   path: string;
   name: string;
   title: string;
-  summary: string;
-  section?: string;
 }
 
 export interface PortalDescriptor {

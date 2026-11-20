@@ -1,0 +1,134 @@
+.student-view {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.workspace-layout {
+  display: grid;
+  grid-template-columns: minmax(310px, 0.83fr) minmax(0, 1.35fr);
+  gap: 16px;
+  align-items: start;
+}
+.workspace-layout > * {
+  min-width: 0;
+}
+.panel {
+  background: white;
+  border: 1px solid var(--cms-border-color);
+  border-radius: 7px;
+  padding: 18px;
+}
+.student-view h2 {
+  font-size: 18px;
+  margin: 0 0 12px;
+  color: #18344d;
+}
+.student-view h3 {
+  font-size: 16px;
+  margin: 1px 0 4px;
+}
+.student-view p {
+  margin: 4px 0 8px;
+}
+.course-top,
+.section-title,
+.row-actions,
+.switches,
+.filter-row,
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.course-top,
+.section-title {
+  justify-content: space-between;
+}
+.filter-row,
+.switches,
+.extra,
+.chips {
+  margin-top: 10px;
+}
+.filter-row .el-select {
+  width: 145px;
+}
+.extra {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.count,
+.hint,
+.code,
+.assessment,
+.section-title > span {
+  font-size: 13px;
+  color: #516273;
+}
+.count {
+  padding: 12px 0 6px;
+}
+.offering {
+  border-top: 1px solid #dbe3eb;
+  padding: 13px 4px;
+}
+.offering.selected {
+  border-left: 3px solid var(--cms-primary);
+  padding-left: 9px;
+  background: #f4f8fd;
+}
+.code {
+  font-variant-numeric: tabular-nums;
+}
+.row-actions {
+  margin-top: 9px;
+  justify-content: flex-end;
+}
+.empty {
+  padding: 24px 0;
+  text-align: center;
+}
+.el-pagination {
+  margin-top: 12px;
+  justify-content: center;
+}
+.student-view aside {
+  scroll-margin-top: 12px;
+}
+.notice {
+  border-top: 1px solid var(--cms-border-color);
+  padding: 12px 0;
+}
+.section-title h2 {
+  margin: 0;
+}
+.hint {
+  padding: 5px 0;
+}
+.table-wrap {
+  overflow: auto;
+}
+.student-view table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.student-view th,
+.student-view td {
+  padding: 9px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--cms-border-color);
+}
+.student-view th {
+  background: #f3f6fa;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .workspace-layout {
+    grid-template-columns: 1fr;
+  }
+  .panel {
+    padding: 14px;
+  }
+}

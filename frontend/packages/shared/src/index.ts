@@ -1,4 +1,3 @@
-export { default as ExtensionPlaceholderView } from './components/ExtensionPlaceholderView.vue';
 export { default as PortalLoginView } from './components/PortalLoginView.vue';
 export { default as PortalShell } from './components/PortalShell.vue';
 export { mountPortalApp, type MountPortalAppOptions } from './bootstrap/createPortalApp';
@@ -30,7 +29,8 @@ export type {
   PortalDescriptor,
   PortalKey,
   PortalRouteDefinition,
-  PortalRouteMeta,
   ProblemDetail,
   UserRole,
 } from './types/auth';
+export { default as ChangeBoard } from './changes/ChangeBoard.vue';
+export type * from './types/academicProgress';

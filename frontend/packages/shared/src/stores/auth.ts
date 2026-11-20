@@ -15,8 +15,6 @@ export function createPortalAuthModule(portal: PortalKey) {
     const user = ref<AuthUser | null>(null);
     const initialized = ref(false);
     const authNotice = ref<string | null>(null);
-    const lastRefreshedAt = ref<string | null>(null);
-    const refreshCount = ref(0);
 
     const isAuthenticated = computed(() => Boolean(accessToken.value && user.value));
 
@@ -31,7 +29,6 @@ export function createPortalAuthModule(portal: PortalKey) {
       user.value = payload.user;
       initialized.value = true;
       authNotice.value = null;
-      lastRefreshedAt.value = new Date().toISOString();
     }
 
     function clearSession(notice?: string): void {
@@ -59,7 +56,6 @@ export function createPortalAuthModule(portal: PortalKey) {
         try {
           const response = await apiClient.post<AuthResponse>(`/auth/${portal}/refresh`);
           setSession(response.data);
-          refreshCount.value += 1;
           return response.data;
         } catch (error) {
           clearSession();
@@ -96,8 +92,6 @@ export function createPortalAuthModule(portal: PortalKey) {
       user,
       initialized,
       authNotice,
-      lastRefreshedAt,
-      refreshCount,
       isAuthenticated,
       login,
       refresh,
