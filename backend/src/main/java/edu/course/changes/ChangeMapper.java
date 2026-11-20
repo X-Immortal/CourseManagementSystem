@@ -18,7 +18,7 @@ interface ChangeMapper {
     List<Lesson> lessons(long term,Long teacher);
 
     String ITEM_SQL="""
-        SELECT tc.id,m.id AS meeting_id,c.name AS course_name,s.class_code,u.display_name AS teacher,
+        SELECT tc.id,m.id AS meeting_id,s.id AS section_id,c.name AS course_name,s.class_code,u.display_name AS teacher,
           array_to_string(tc.weeks,',') AS weeks,tc.kind,tc.status,tc.original_weekday,tc.original_first_period,
           tc.original_last_period,tc.original_room,tc.new_weekday,tc.new_first_period,tc.new_last_period,tc.new_room,
           tc.reason,tc.decision_note,tc.proposed_at,

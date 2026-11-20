@@ -12,7 +12,7 @@ public final class ChangeModels {
     public record Request(long meetingId,List<Integer> weeks,Kind kind,Integer weekday,Integer firstPeriod,
             Integer lastPeriod,String room,String reason) {}
     public record Decision(boolean approve,String note) {}
-    public record Item(long id,long meetingId,String courseName,String classCode,String teacher,String weeks,
+    public record Item(long id,long meetingId,long sectionId,String courseName,String classCode,String teacher,String weeks,
             Kind kind,Status status,int originalWeekday,int originalFirstPeriod,int originalLastPeriod,
             String originalRoom,Integer newWeekday,Integer newFirstPeriod,Integer newLastPeriod,String newRoom,
             String reason,String decisionNote,Instant proposedAt,int students) {}
