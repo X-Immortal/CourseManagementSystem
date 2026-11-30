@@ -6,4 +6,3 @@ frontend/**/dist/
 __pycache__/
 
 .idea/
-__pycache__/

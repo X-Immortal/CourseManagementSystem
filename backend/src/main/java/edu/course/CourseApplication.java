@@ -9,7 +9,7 @@ import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-@OpenAPIDefinition(info = @Info(title = "高校课程与选课管理系统", version = "1.0"),
+@OpenAPIDefinition(info = @Info(title = "高校课程与选课管理系统", version = "2.0"),
         servers = @Server(url = "/api"), security = @SecurityRequirement(name = "bearerAuth"))
 @SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 @SpringBootApplication

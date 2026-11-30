@@ -1,0 +1,59 @@
+:root {
+  --cms-bg-canvas: #f4f6f9;
+  --cms-bg-surface: #ffffff;
+  --cms-bg-subtle: #f8fafc;
+  --cms-border-color: #d7e0ea;
+  --cms-border-strong: #b6c4d4;
+  --cms-text-primary: #0f172a;
+  --cms-text-secondary: #475569;
+  --cms-text-muted: #64748b;
+  --cms-primary: #1e40af;
+  --cms-primary-hover: #1d4ed8;
+  --cms-primary-soft: #eff6ff;
+  --cms-focus-ring: #1e40af;
+
+  --el-color-primary: #1e40af;
+  --el-color-primary-light-3: #3b82f6;
+  --el-color-primary-light-5: #60a5fa;
+  --el-color-primary-light-7: #93c5fd;
+  --el-color-primary-light-8: #bfdbfe;
+  --el-color-primary-light-9: #eff6ff;
+  --el-color-primary-dark-2: #1e3a8a;
+  --el-border-radius-base: 4px;
+  --el-font-family:
+    'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--cms-bg-canvas);
+  color: var(--cms-text-primary);
+  font-family: var(--el-font-family);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--cms-focus-ring);
+  outline-offset: 2px;
+}
+
+.cms-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.cms-tabular {
+  font-variant-numeric: tabular-nums;
+}

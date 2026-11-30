@@ -1,0 +1,50 @@
+name: course-workflows
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: courses
+      POSTGRES_USER: course
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-course-local}
+    ports:
+      - "127.0.0.1:${DB_PORT:-55432}:5432"
+    volumes:
+      - course-data:/var/lib/postgresql/data
+      - ./deploy/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U course -d courses"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1:${CACHE_PORT:-56379}:6379"
+    volumes:
+      - course-sessions:/data
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/courses
+      DB_PASSWORD: ${DB_PASSWORD:-course-local}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8170}:80"
+    depends_on:
+      - backend
+volumes:
+  course-data:
+  course-sessions:
