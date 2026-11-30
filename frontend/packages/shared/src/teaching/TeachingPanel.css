@@ -1,0 +1,120 @@
+.teaching-panel {
+  display: grid;
+  gap: 16px;
+  color: var(--cms-text-primary);
+}
+.teaching-head,
+.teaching-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.teaching-head {
+  justify-content: space-between;
+}
+.teaching-panel h2,
+.teaching-panel h3,
+.teaching-panel h4,
+.teaching-dialog h3 {
+  margin: 0;
+}
+.teaching-panel h2 {
+  font-size: 24px;
+  letter-spacing: 0.01em;
+}
+.teaching-panel h3,
+.teaching-dialog h3 {
+  font-size: 17px;
+}
+.teaching-card {
+  background: var(--cms-bg-surface);
+  padding: 18px;
+  border: 1px solid var(--cms-border-color);
+  border-radius: 6px;
+}
+.teaching-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.teaching-form label,
+.teaching-field {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  font-weight: 600;
+}
+.teaching-form input,
+.teaching-form select,
+.teaching-form textarea,
+.teaching-field input,
+.teaching-field textarea,
+.teaching-field select,
+.teaching-search {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--cms-border-strong);
+  border-radius: 4px;
+  padding: 8px 10px;
+  background: var(--cms-bg-surface);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+.teaching-form textarea,
+.teaching-field textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+.teaching-full {
+  grid-column: 1/-1;
+}
+.teaching-scroll {
+  overflow-x: auto;
+}
+.teaching-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.teaching-table th,
+.teaching-table td {
+  padding: 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--cms-border-color);
+  vertical-align: top;
+}
+.teaching-table th {
+  color: var(--cms-text-secondary);
+  font-weight: 600;
+  background: var(--cms-bg-subtle);
+}
+.teaching-caption {
+  color: var(--cms-text-secondary);
+  font-size: 13px;
+}
+.teaching-error {
+  color: #a22c20;
+  white-space: pre-line;
+}
+.teaching-dialog {
+  width: min(800px, 94vw) !important;
+}
+.teaching-stack {
+  display: grid;
+  gap: 12px;
+}
+.teaching-weeks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.teaching-weeks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.teaching-weeks input {
+  width: auto;
+}
