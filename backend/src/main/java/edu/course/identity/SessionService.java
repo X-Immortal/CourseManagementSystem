@@ -10,14 +10,14 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import edu.course.shared.DomainException;
+import edu.course.shared.ErrorCode;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class SessionService {
@@ -48,9 +48,10 @@ class SessionService {
     record Issued(Session session, String refresh) {}
 
     Issued login(Role role, String username, String password) {
-        var user = accounts.selectOne(new QueryWrapper<Account>().eq("username", username).eq("role", role.name()));
+        var user = accounts.selectOne(Wrappers.lambdaQuery(Account.class)
+                .eq(Account::getUsername, username).eq(Account::getRole, role));
         if (user == null || !passwords.matches(password, user.passwordHash)) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请核对账号、密码和登录入口");
+            throw new DomainException(ErrorCode.UNAUTHENTICATED, "请核对账号、密码和登录入口");
         }
         var refresh = newToken();
         redis.opsForValue().set(key(role, refresh), user.id.toString(), REFRESH_TTL);
@@ -97,7 +98,7 @@ class SessionService {
         }
     }
 
-    private static ResponseStatusException expired() {
-        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "会话已失效，请重新登录");
+    private static DomainException expired() {
+        return new DomainException(ErrorCode.UNAUTHENTICATED, "会话已失效，请重新登录");
     }
 }

@@ -78,7 +78,7 @@ watch(page, refresh);
         <option :value="undefined">全部操作类型</option>
         <option v-for="(label, key) in activityLabels" :key="key" :value="key">{{ label }}</option>
       </select>
-      <label><input v-model="allTerms" type="checkbox" /> 全部学期</label>
+      <label><input v-model="allTerms" type="checkbox" /> 全部学期（含目录与方案）</label>
       <el-button native-type="submit" type="primary">查询</el-button>
     </form>
     <p v-if="errorMessage" role="alert">

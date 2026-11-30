@@ -11,7 +11,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
+import edu.course.shared.DomainException;
+import edu.course.shared.ErrorCode;
 
 @io.swagger.v3.oas.annotations.security.SecurityRequirements
 @RestController
@@ -66,7 +67,7 @@ class SessionController {
         try {
             return Role.valueOf(portal.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "登录入口不存在");
+            throw new DomainException(ErrorCode.NOT_FOUND, "登录入口不存在");
         }
     }
 }

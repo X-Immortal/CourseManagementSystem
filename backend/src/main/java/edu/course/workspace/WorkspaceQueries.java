@@ -59,7 +59,7 @@ class WorkspaceQueries {
                 WHERE (:role='ADMIN' OR a.actor_id=:user
                     OR (:role='TEACHER' AND s.teacher_id=:user)
                     OR (:role='STUDENT' AND a.subject_id=:user))
-                  AND (CAST(:term AS bigint) IS NULL OR s.term_id=:term OR a.section_id IS NULL)
+                  AND (CAST(:term AS bigint) IS NULL OR coalesce(a.term_id,s.term_id)=:term)
                   AND (CAST(:action AS text) IS NULL OR a.action=:action)
                   AND (:search='' OR strpos(lower(concat_ws(' ',u.display_name,student.display_name,c.code,
                       c.name,s.class_code,a.action,a.detail)),lower(:search))>0)
