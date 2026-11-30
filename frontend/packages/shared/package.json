@@ -10,7 +10,8 @@
     ".": "./src/index.ts",
     "./styles/theme.css": "./src/styles/theme.css",
     "./activity": "./src/components/ActivityView.vue",
-    "./teaching": "./src/teaching/ChangeView.vue"
+    "./teaching": "./src/teaching/ChangeView.vue",
+    "./progress": "./src/progress/index.ts"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",

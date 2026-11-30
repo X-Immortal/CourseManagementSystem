@@ -10,7 +10,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 class ProblemHandler {
     @ExceptionHandler(DomainException.class)
     ProblemDetail domain(DomainException exception) {
-        return problem(exception.code().status, exception.code(), exception.getMessage());
+        var detail = problem(exception.code().status, exception.code(), exception.getMessage());
+        if (!exception.reasons().isEmpty()) detail.setProperty("reasons", exception.reasons());
+        return detail;
     }
 
     @ExceptionHandler(DuplicateKeyException.class)
