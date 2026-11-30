@@ -1,0 +1,173 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { usePortal } from '@cms/shared';
+import {
+  progressApi,
+  useProgressQuery,
+  useProgressAction,
+  type Options,
+  type NewVersion,
+} from '@cms/shared/progress';
+import CategoryEditor from './CategoryEditor.vue';
+import { emptyCategory, versionDraft } from './planEditor';
+const props = defineProps<{ options: Options }>();
+const emit = defineEmits<{ changed: [] }>();
+const client = progressApi(usePortal().api);
+const version = ref<number | null>(null);
+watch(
+  () => props.options.versions,
+  (list) => {
+    if (!list.some((v) => v.id === version.value)) version.value = list[0]?.id ?? null;
+  },
+  { immediate: true },
+);
+const { data: plan, reload, loading, error: readError } = useProgressQuery(version, client.plan);
+const { perform, error, busy, message } = useProgressAction();
+const draft = ref<NewVersion | null>(null);
+const student = ref<number | null>(null);
+const bound = computed(() => props.options.students.find((s) => s.id === student.value)?.versionId);
+async function publish() {
+  const value = draft.value;
+  if (!value) return;
+  if (
+    await perform('新版本已发布。', async () => {
+      version.value = await client.publish(value);
+    })
+  ) {
+    draft.value = null;
+    emit('changed');
+  }
+}
+async function bind() {
+  const s = student.value,
+    v = version.value;
+  if (s && v && (await perform('学生的适用版本已更新。', () => client.bind(s, v)))) emit('changed');
+}
+</script>
+<template>
+  <section>
+    <div class="line">
+      <label
+        >方案版本
+        <select v-model="version">
+          <option v-for="v in options.versions" :key="v.id" :value="v.id">
+            {{ v.code }} · {{ v.name }}
+          </option>
+        </select></label
+      >
+      <el-button @click="draft = versionDraft(null)">新建方案</el-button
+      ><el-button :disabled="!plan" @click="draft = versionDraft(plan)">修订为新版本</el-button>
+    </div>
+    <p v-if="loading">正在读取版本…</p>
+    <p v-if="readError">{{ readError }} <el-button @click="reload">重试</el-button></p>
+    <template v-if="plan"
+      ><h3>{{ plan.version.name }} · {{ plan.version.code }}</h3>
+      <p>
+        {{ plan.version.entryYear }} 级 {{ plan.version.major }} · {{ plan.version.studyType }} ·
+        最低 {{ plan.version.minCredits }} 学分
+      </p>
+      <p>{{ plan.version.notes }}</p>
+      <details v-for="c in plan.categories" :key="c.id">
+        <summary>{{ c.path }} · 最低 {{ c.minCredits }} 学分 / {{ c.minCourses }} 门</summary>
+        <p>{{ c.notes }}</p>
+        <p v-for="p in plan.pool.filter((p) => p.categoryId === c.id)" :key="p.courseId">
+          {{ p.code }} {{ p.name }} · {{ p.required ? '必选' : '可选' }} · {{ p.credits }} 学分 ·
+          {{ p.ruleNote }}
+        </p>
+      </details>
+      <h3>学生适用版本</h3>
+      <div class="line">
+        <label
+          >学生
+          <select v-model="student">
+            <option :value="null">选择学生</option>
+            <option v-for="s in options.students" :key="s.id" :value="s.id">
+              {{ s.username }} · {{ s.displayName }}
+            </option>
+          </select></label
+        >
+        <span v-if="student"
+          >当前 {{ options.versions.find((v) => v.id === bound)?.code || '未配置' }}</span
+        >
+        <el-button :disabled="busy || !student || bound === version" @click="bind"
+          >绑定到 {{ plan.version.code }}</el-button
+        >
+      </div>
+    </template>
+    <p v-if="message" role="status">{{ message }}</p>
+    <p v-if="error && !draft" role="alert">{{ error }}</p>
+    <el-dialog
+      :model-value="!!draft"
+      title="发布培养方案版本"
+      width="min(980px,96vw)"
+      :close-on-click-modal="false"
+      @close="draft = null"
+    >
+      <form v-if="draft" @submit.prevent="publish">
+        <div class="fields">
+          <label>独立版本编号<input v-model="draft.code" required /></label
+          ><label>方案名称<input v-model="draft.name" required /></label>
+          <label>专业<input v-model="draft.major" required /></label
+          ><label
+            >入学年级<input
+              v-model.number="draft.entryYear"
+              type="number"
+              min="1900"
+              max="2200"
+              required
+          /></label>
+          <label>修读类型<input v-model="draft.studyType" required /></label
+          ><label
+            >总最低学分<input
+              v-model.number="draft.minCredits"
+              type="number"
+              min="0"
+              step=".01"
+              required
+          /></label>
+          <label>方案说明<input v-model="draft.notes" /></label>
+        </div>
+        <CategoryEditor
+          v-for="(_, i) in draft.categories"
+          :key="i"
+          v-model="draft.categories[i]!"
+          :catalog="options.courses"
+          @remove="draft.categories.splice(i, 1)"
+        />
+        <el-button @click="draft.categories.push(emptyCategory())">添加顶层类别</el-button>
+        <p v-if="error" role="alert">{{ error }}</p>
+        <el-button type="primary" native-type="submit" :disabled="busy || !draft.categories.length"
+          >发布新版本</el-button
+        >
+      </form>
+    </el-dialog>
+  </section>
+</template>
+<style scoped>
+.line,
+.fields {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.fields label {
+  display: grid;
+  gap: 4px;
+}
+input,
+select {
+  padding: 7px;
+  border: 1px solid var(--cms-border-color);
+  font: inherit;
+  max-width: 100%;
+}
+details {
+  padding: 10px;
+  background: white;
+  border-bottom: 1px solid var(--cms-border-color);
+}
+summary {
+  cursor: pointer;
+}
+</style>
