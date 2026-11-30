@@ -10,13 +10,14 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 class ProblemHandler {
     @ExceptionHandler(DomainException.class)
     ProblemDetail domain(DomainException exception) {
-        var status = switch (exception.code()) {
-            case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
-            case NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
-            case FORBIDDEN -> HttpStatus.FORBIDDEN;
-            case CONFLICT -> HttpStatus.CONFLICT;
-        };
+        var status =
+                switch (exception.code()) {
+                    case INVALID_INPUT -> HttpStatus.BAD_REQUEST;
+                    case NOT_FOUND -> HttpStatus.NOT_FOUND;
+                    case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
+                    case FORBIDDEN -> HttpStatus.FORBIDDEN;
+                    case CONFLICT -> HttpStatus.CONFLICT;
+                };
         var detail = problem(status, exception.code(), exception.getMessage());
         if (!exception.reasons().isEmpty()) detail.setProperty("reasons", exception.reasons());
         return detail;

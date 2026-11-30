@@ -27,3 +27,13 @@ VALUES(1,2,9,10,'SUBMITTED',85,true);
 
 ALTER TABLE program_version ALTER COLUMN id RESTART WITH 2;
 ALTER TABLE program_category ALTER COLUMN id RESTART WITH 6;
+
+INSERT INTO result_correction(result_id, before_value, after_value, reason, corrected_by, corrected_name, corrected_at)
+SELECT r.id, jsonb_set(to_jsonb(r), '{grade_label}', to_jsonb('合格'::text)), to_jsonb(r),
+       '核对体育实践评分记录，等级更正为良好。', 3, '教务演示员', r.confirmed_at + interval '1 day'
+FROM course_result r WHERE r.student_id=1 AND r.section_id=7;
+
+INSERT INTO activity(actor_id, action, section_id, subject_id, detail, occurred_at)
+SELECT c.corrected_by, 'CORRECT_RESULT', r.section_id, r.student_id, c.reason, c.corrected_at
+FROM result_correction c JOIN course_result r ON r.id=c.result_id
+WHERE r.student_id=1 AND r.section_id=7;

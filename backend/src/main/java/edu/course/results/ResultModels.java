@@ -2,39 +2,122 @@ package edu.course.results;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
 public final class ResultModels {
     private ResultModels() {}
-    public enum Status { DRAFT, SUBMITTED, RETURNED, CONFIRMED }
-    public enum Recognition { COUNTED, REPEAT, UNASSIGNED, OTHER_VERSION, FAILED }
-    public record Grade(@DecimalMin("0") @DecimalMax("100") @Digits(integer=3,fraction=2) BigDecimal score,
-                        @Size(max=40) String gradeLabel, @NotNull Boolean passed) {
-        public Grade { gradeLabel = gradeLabel == null || gradeLabel.isBlank() ? null : gradeLabel.strip(); }
-        @AssertTrue(message="请填写分数或等级") public boolean isProvided() {
+
+    public enum Status {
+        DRAFT,
+        SUBMITTED,
+        RETURNED,
+        CONFIRMED
+    }
+
+    public enum Recognition {
+        COUNTED,
+        REPEAT,
+        UNASSIGNED,
+        OTHER_VERSION,
+        FAILED
+    }
+
+    public record Grade(
+            @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal score,
+            @Size(max = 40) String gradeLabel,
+            @NotNull Boolean passed) {
+        public Grade {
+            gradeLabel = gradeLabel == null || gradeLabel.isBlank() ? null : gradeLabel.strip();
+        }
+
+        @AssertTrue(message = "请填写分数或等级")
+        public boolean isProvided() {
             return score != null || (gradeLabel != null && !gradeLabel.isBlank());
         }
     }
-    public record Decision(Long categoryId, @PositiveOrZero @Digits(integer=3,fraction=2) BigDecimal credits,
-                           @Size(max=600) String ruleNote, @Size(max=600) String pendingReason) {}
-    public record Register(@Positive long studentId, @Positive long termId, @Positive long courseId,
-                           @NotNull @Valid Grade grade, @Valid Decision decision) {}
+
+    public record Decision(
+            Long categoryId,
+            @PositiveOrZero @Digits(integer = 3, fraction = 2) BigDecimal credits,
+            @Size(max = 600) String ruleNote,
+            @Size(max = 600) String pendingReason) {}
+
+    public record Register(
+            @Positive long studentId,
+            @Positive long termId,
+            @Positive long courseId,
+            @NotNull @Valid Grade grade,
+            @Valid Decision decision) {}
+
     public record Review(@Valid Decision decision) {}
-    public record Reason(@NotBlank @Size(max=600) String reason) {}
-    public record Correction(@NotNull @Valid Grade grade, @Valid Decision decision,
-                             @NotBlank @Size(max=600) String reason) {}
+
+    public record Reason(@NotBlank @Size(max = 600) String reason) {}
+
+    public record Correction(
+            @NotNull @Valid Grade grade,
+            @Valid Decision decision,
+            @NotBlank @Size(max = 600) String reason) {}
+
     public record Section(long id, String code, String name, String classCode) {}
-    public record Roster(long studentId, String username, String studentName, Long resultId, Status status,
-                         BigDecimal score, String gradeLabel, Boolean passed, String reviewNote) {}
-    public record Entry(long id, long studentId, String studentName, long courseId, String courseCode, String courseName,
-                        Long sectionId, String classCode, Status status, BigDecimal score, String gradeLabel, boolean passed,
-                        String reviewNote, String versionCode, String categoryPath, BigDecimal recognizedCredits,
-                        String ruleNote, String pendingReason, String confirmedName, OffsetDateTime confirmedAt) {}
-    record Key(long id, long studentId, long termId, long courseId, Long sectionId, Status status) {}
-    public record Change(long id, long resultId, BigDecimal beforeScore, String beforeGrade, boolean beforePassed,
-                         BigDecimal beforeCredits, String beforeVersion, String beforeCategory, String beforeRule, String beforePending,
-                         BigDecimal afterScore, String afterGrade, boolean afterPassed, BigDecimal afterCredits,
-                         String afterVersion, String afterCategory, String afterRule, String afterPending,
-                         String reason, String correctedName, OffsetDateTime correctedAt) {}
+
+    public record Roster(
+            long studentId,
+            String username,
+            String studentName,
+            Long resultId,
+            Status status,
+            BigDecimal score,
+            String gradeLabel,
+            Boolean passed,
+            String reviewNote) {}
+
+    public record Entry(
+            long id,
+            long studentId,
+            String studentName,
+            long courseId,
+            String courseCode,
+            String courseName,
+            Long sectionId,
+            String classCode,
+            Status status,
+            BigDecimal score,
+            String gradeLabel,
+            boolean passed,
+            String reviewNote,
+            String versionCode,
+            String categoryPath,
+            BigDecimal recognizedCredits,
+            String ruleNote,
+            String pendingReason,
+            String confirmedName,
+            OffsetDateTime confirmedAt) {}
+
+    record Key(
+            long id, long studentId, long termId, long courseId, Long sectionId, Status status) {}
+
+    public record Change(
+            long id,
+            long resultId,
+            BigDecimal beforeScore,
+            String beforeGrade,
+            boolean beforePassed,
+            BigDecimal beforeCredits,
+            String beforeVersion,
+            String beforeCategory,
+            String beforeRule,
+            String beforePending,
+            BigDecimal afterScore,
+            String afterGrade,
+            boolean afterPassed,
+            BigDecimal afterCredits,
+            String afterVersion,
+            String afterCategory,
+            String afterRule,
+            String afterPending,
+            String reason,
+            String correctedName,
+            OffsetDateTime correctedAt) {}
 }

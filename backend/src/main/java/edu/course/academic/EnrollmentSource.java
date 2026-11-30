@@ -1,3 +1,7 @@
 package edu.course.academic;
 
-public enum EnrollmentSource { SELF, ASSIGNED, REQUIRED }
+public enum EnrollmentSource {
+    SELF,
+    ASSIGNED,
+    REQUIRED
+}

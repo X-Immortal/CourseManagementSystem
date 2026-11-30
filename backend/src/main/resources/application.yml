@@ -17,3 +17,5 @@ spring:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
+springdoc:
+  use-fqn: true

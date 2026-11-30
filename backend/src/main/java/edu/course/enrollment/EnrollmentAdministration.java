@@ -2,6 +2,7 @@ package edu.course.enrollment;
 
 import edu.course.shared.AuditAction;
 import edu.course.shared.AuditTrail;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +22,8 @@ public class EnrollmentAdministration {
     public int withdrawSection(long actorId, long sectionId, String reason) {
         var students = repo.withdraw(sectionId);
         for (long student : students)
-            audit.record(actorId, AuditAction.ADMIN_CANCEL_SECTION_DROP, sectionId, student, reason);
+            audit.record(
+                    actorId, AuditAction.ADMIN_CANCEL_SECTION_DROP, sectionId, student, reason);
         return students.size();
     }
 }

@@ -12,7 +12,11 @@ public class Account {
     public String major;
     public Integer entryYear;
 
-    public String getUsername() { return username; }
+    public String getUsername() {
+        return username;
+    }
 
-    public Role getRole() { return role; }
+    public Role getRole() {
+        return role;
+    }
 }

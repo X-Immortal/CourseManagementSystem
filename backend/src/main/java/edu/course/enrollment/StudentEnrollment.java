@@ -4,11 +4,13 @@ import static edu.course.enrollment.EnrollmentRecords.*;
 
 import edu.course.academic.AcademicLocks;
 import edu.course.shared.*;
-import java.time.OffsetDateTime;
-import java.util.List;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.util.List;
 
 @Service
 class StudentEnrollment {
@@ -47,12 +49,28 @@ class StudentEnrollment {
         var profile = repo.profile(student);
         var refs = repo.references(student, term);
         var now = OffsetDateTime.now();
-        return sections.stream().map(s -> new Entry(s, meetings.getOrDefault(s.id(), List.of()),
-                EnrollmentRules.check(s, profile, refs, alerts.getOrDefault(s.id(), List.of()), now))).toList();
+        return sections.stream()
+                .map(
+                        s ->
+                                new Entry(
+                                        s,
+                                        meetings.getOrDefault(s.id(), List.of()),
+                                        EnrollmentRules.check(
+                                                s,
+                                                profile,
+                                                refs,
+                                                alerts.getOrDefault(s.id(), List.of()),
+                                                now)))
+                .toList();
     }
 
-    List<Category> gaps(long student, long term) { return repo.gaps(student, term); }
-    List<Event> history(long student, long term) { return repo.history(student, term); }
+    List<Category> gaps(long student, long term) {
+        return repo.gaps(student, term);
+    }
+
+    List<Event> history(long student, long term) {
+        return repo.history(student, term);
+    }
 
     @Transactional
     public Receipt receipt(long student, long section) {
@@ -71,14 +89,23 @@ class StudentEnrollment {
         lock(student, section);
         if (repo.receipt(student, section).active() == active) return;
         var s = repo.visible(student, section);
-        var check = EnrollmentRules.check(s, repo.profile(student), repo.references(student, s.termId()),
-                repo.alerts(student, List.of(section)).getOrDefault(section, List.of()), OffsetDateTime.now());
+        var check =
+                EnrollmentRules.check(
+                        s,
+                        repo.profile(student),
+                        repo.references(student, s.termId()),
+                        repo.alerts(student, List.of(section)).getOrDefault(section, List.of()),
+                        OffsetDateTime.now());
         var blocks = active ? check.addBlocks() : check.dropBlocks();
-        if (!blocks.isEmpty()) throw new DomainException(ErrorCode.CONFLICT,
-                blocks.getFirst().message(), blocks);
+        if (!blocks.isEmpty())
+            throw new DomainException(ErrorCode.CONFLICT, blocks.getFirst().message(), blocks);
         if (active) repo.enroll(student, section);
         else repo.drop(student, section);
-        audit.record(student, active ? AuditAction.ENROLL : AuditAction.DROP, section, student,
+        audit.record(
+                student,
+                active ? AuditAction.ENROLL : AuditAction.DROP,
+                section,
+                student,
                 (active ? "补选" : "退选") + "「" + s.name() + "」" + s.classCode() + " 班");
     }
 }

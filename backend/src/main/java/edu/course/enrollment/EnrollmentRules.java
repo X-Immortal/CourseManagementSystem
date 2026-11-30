@@ -6,6 +6,7 @@ import static edu.course.enrollment.EnrollmentRecords.ReasonKind.*;
 import edu.course.academic.EnrollmentSource;
 import edu.course.academic.SectionStatus;
 import edu.course.academic.TimeKind;
+
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,7 +15,12 @@ import java.util.Objects;
 final class EnrollmentRules {
     private EnrollmentRules() {}
 
-    static Check check(Section s, Student profile, List<Reference> official, List<ScheduleAlert> schedule, OffsetDateTime now) {
+    static Check check(
+            Section s,
+            Student profile,
+            List<Reference> official,
+            List<ScheduleAlert> schedule,
+            OffsetDateTime now) {
         var add = new ArrayList<Reason>();
         var drop = new ArrayList<Reason>();
         var warnings = new ArrayList<Reason>();
@@ -22,8 +28,10 @@ final class EnrollmentRules {
         if (now.isBefore(s.opens())) add.add(new Reason(WINDOW_NOT_STARTED, "学期选课窗口尚未开放"));
         if (!now.isBefore(s.closes())) add.add(new Reason(WINDOW_ENDED, "学期选课窗口已结束"));
         drop.addAll(add);
-        if (s.addDeadline() != null && !now.isBefore(s.addDeadline())) add.add(new Reason(ADD_DEADLINE, "已过本班补选期限"));
-        if (s.dropDeadline() != null && !now.isBefore(s.dropDeadline())) drop.add(new Reason(DROP_DEADLINE, "已过本班退选期限"));
+        if (s.addDeadline() != null && !now.isBefore(s.addDeadline()))
+            add.add(new Reason(ADD_DEADLINE, "已过本班补选期限"));
+        if (s.dropDeadline() != null && !now.isBefore(s.dropDeadline()))
+            drop.add(new Reason(DROP_DEADLINE, "已过本班退选期限"));
         if (s.requiredMajor() != null && !s.requiredMajor().equals(profile.major()))
             add.add(new Reason(MAJOR, "限" + s.requiredMajor() + "专业"));
         if (s.requiredYear() != null && !Objects.equals(s.requiredYear(), profile.entryYear()))
