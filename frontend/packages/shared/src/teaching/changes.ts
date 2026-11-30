@@ -1,12 +1,11 @@
 import type { AxiosInstance } from 'axios';
 export type ChangeKind = 'CANCEL' | 'MOVE' | 'ROOM';
-export type ChangeStatus = 'PENDING' | 'PUBLISHED' | 'REJECTED' | 'WITHDRAWN';
+export type ChangeStatus = 'PENDING' | 'PUBLISHED' | 'REJECTED';
 export const changeKind = { CANCEL: '停课', MOVE: '调课', ROOM: '改教室' };
 export const changeStatus = {
   PENDING: '待审批',
   PUBLISHED: '已发布',
   REJECTED: '已驳回',
-  WITHDRAWN: '已撤回',
 };
 export interface Lesson {
   sectionId: number;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton, ElDialog, ElInputNumber, ElTable, ElTableColumn } from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { usePortal } from '@cms/shared';
 import {
@@ -132,6 +133,7 @@ async function save() {
           ></template
         ></el-table-column
       >
+      <!-- @vue-generic {import('@cms/shared/progress').Entry} -->
       <el-table-column label="操作" min-width="160"
         ><template #default="{ row }"
           ><template v-if="row.status === 'SUBMITTED'"

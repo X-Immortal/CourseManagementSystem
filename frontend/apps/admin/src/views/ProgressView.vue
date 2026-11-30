@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton, ElTabPane, ElTabs } from 'element-plus';
 import { ref } from 'vue';
 import { usePortal } from '@cms/shared';
 import { progressApi, useProgressQuery } from '@cms/shared/progress';

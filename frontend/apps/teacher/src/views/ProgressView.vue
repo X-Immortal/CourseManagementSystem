@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton, ElDialog, ElTable, ElTableColumn } from 'element-plus';
 import { GradeEditor, gradeText, statusLabels } from '@cms/shared/progress';
 import { useGradeRoster } from '../progress/useGradeRoster';
 const {
@@ -60,6 +61,7 @@ const {
             <p v-if="row.reviewNote">{{ row.reviewNote }}</p></template
           ></el-table-column
         >
+        <!-- @vue-generic {import('@cms/shared/progress').Roster} -->
         <el-table-column label="操作" width="100"
           ><template #default="{ row }"
             ><el-button

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton } from 'element-plus';
 import { computed } from 'vue';
 import { usePortal } from '../workspace/usePortal';
 import { progressApi } from './api';
@@ -21,13 +22,13 @@ const { data, error, loading, reload } = useProgressQuery(
     >
     <p>
       更正前 {{ gradeText(change.beforeScore, change.beforeGrade, change.beforePassed) }} ·
-      {{ change.beforeCredits ?? '—' }} 学分 · {{ change.beforeVersion }} {{ change.beforeCategory || '归属待定' }} ·
-      {{ change.beforeRule }} {{ change.beforePending }}
+      {{ change.beforeCredits ?? '—' }} 学分 · {{ change.beforeVersion }}
+      {{ change.beforeCategory || '归属待定' }} · {{ change.beforeRule }} {{ change.beforePending }}
     </p>
     <p>
       更正后 {{ gradeText(change.afterScore, change.afterGrade, change.afterPassed) }} ·
-      {{ change.afterCredits ?? '—' }} 学分 · {{ change.afterVersion }} {{ change.afterCategory || '归属待定' }} ·
-      {{ change.afterRule }} {{ change.afterPending }}
+      {{ change.afterCredits ?? '—' }} 学分 · {{ change.afterVersion }}
+      {{ change.afterCategory || '归属待定' }} · {{ change.afterRule }} {{ change.afterPending }}
     </p>
     <p>依据 {{ change.reason }}</p>
   </article>

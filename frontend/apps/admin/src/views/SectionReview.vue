@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton, ElDialog } from 'element-plus';
 import { computed, ref } from 'vue';
 import { usePortal } from '@cms/shared';
 import {

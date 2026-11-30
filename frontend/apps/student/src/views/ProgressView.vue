@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElAlert, ElButton, ElTabPane, ElTabs, ElTag } from 'element-plus';
 import { useStudentProgress } from '../progress/useStudentProgress';
 import { gradeText, recognitionLabels, ResultHistory } from '@cms/shared/progress';
 const {

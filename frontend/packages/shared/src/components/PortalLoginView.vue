@@ -1,8 +1,17 @@
 <script setup lang="ts">
+import {
+  ElAlert,
+  ElButton,
+  ElForm,
+  ElFormItem,
+  ElIcon,
+  ElInput,
+  type FormInstance,
+  type FormRules,
+} from 'element-plus';
 import { computed, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Calendar, Reading, Notebook, Setting, ArrowRight } from '@element-plus/icons-vue';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 import { DEMO_PASSWORD, PORTAL_LIST, getPortalUrl } from '../config/portals';
 import { toApiClientError } from '../http/client';
 import { sanitizeRedirectPath } from '../router/createPortalRouter';
@@ -72,7 +81,6 @@ async function handleSubmit(): Promise<void> {
       username: form.username,
       password: form.password,
     });
-    ElMessage.success(`已登录${portal.shortLabel}`);
     const target = sanitizeRedirectPath(route.query.redirect, portal.defaultHomePath);
     await router.replace(target);
   } catch (error) {

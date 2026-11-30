@@ -7,18 +7,18 @@
   --cms-text-primary: #0f172a;
   --cms-text-secondary: #475569;
   --cms-text-muted: #64748b;
-  --cms-primary: #1e40af;
-  --cms-primary-hover: #1d4ed8;
-  --cms-primary-soft: #eff6ff;
-  --cms-focus-ring: #1e40af;
+  --cms-primary: #096960;
+  --cms-primary-hover: #075b54;
+  --cms-primary-soft: #ecf6f4;
+  --cms-focus-ring: #096960;
 
-  --el-color-primary: #1e40af;
-  --el-color-primary-light-3: #3b82f6;
-  --el-color-primary-light-5: #60a5fa;
-  --el-color-primary-light-7: #93c5fd;
-  --el-color-primary-light-8: #bfdbfe;
-  --el-color-primary-light-9: #eff6ff;
-  --el-color-primary-dark-2: #1e3a8a;
+  --el-color-primary: #096960;
+  --el-color-primary-light-3: #3e8f86;
+  --el-color-primary-light-5: #7bb3ad;
+  --el-color-primary-light-7: #acd0cb;
+  --el-color-primary-light-8: #c7e0dd;
+  --el-color-primary-light-9: #ecf6f4;
+  --el-color-primary-dark-2: #094e49;
   --el-border-radius-base: 4px;
   --el-font-family:
     'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;

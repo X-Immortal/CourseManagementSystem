@@ -1,5 +1,4 @@
 import { createPortalAuthModule, createPortalRouter, mountPortalApp } from '@cms/shared';
-import App from './App.vue';
 
 const router = createPortalRouter({
   authModule: createPortalAuthModule('student'),
@@ -31,4 +30,4 @@ const router = createPortalRouter({
   ],
 });
 
-mountPortalApp({ rootComponent: App, router });
+mountPortalApp(router);

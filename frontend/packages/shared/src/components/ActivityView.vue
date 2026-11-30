@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton, ElInput, ElTable, ElTableColumn } from 'element-plus';
 import { ref, watch } from 'vue';
 import { usePortal } from '../workspace/usePortal';
 import { apiErrorMessage } from '../http/client';

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton, ElDialog } from 'element-plus';
 import { onMounted, reactive, ref } from 'vue';
 import { apiErrorMessage, usePortal } from '@cms/shared';
 import {

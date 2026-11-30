@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { ElDialog, ElPagination } from 'element-plus';
+import { computed } from 'vue';
 import { useEnrollment } from './useEnrollment';
 import { days, reasonLabel, scheduleOf, sourceLabel, type Entry, type Search } from './types';
 import ScheduleGrid from './ScheduleGrid.vue';
