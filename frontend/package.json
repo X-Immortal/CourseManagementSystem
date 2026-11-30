@@ -1,0 +1,33 @@
+{
+  "name": "cms-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "corepack pnpm --parallel --filter \"@cms/*\" dev",
+    "dev:student": "corepack pnpm --filter @cms/student dev",
+    "dev:teacher": "corepack pnpm --filter @cms/teacher dev",
+    "dev:admin": "corepack pnpm --filter @cms/admin dev",
+    "typecheck": "corepack pnpm -r --if-present typecheck",
+    "build": "corepack pnpm --filter @cms/student build && corepack pnpm --filter @cms/teacher build && corepack pnpm --filter @cms/admin build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "@vue/tsconfig": "^0.8.1",
+    "eslint": "^10.15.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-vue": "^10.12.1",
+    "globals": "^17.14.0",
+    "prettier": "^3.8.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.73.0",
+    "vite": "^7.3.8",
+    "vue-tsc": "^3.3.14"
+  }
+}

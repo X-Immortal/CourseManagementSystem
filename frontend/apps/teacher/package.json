@@ -1,0 +1,26 @@
+{
+  "name": "@cms/teacher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 5174",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@cms/shared": "workspace:*",
+    "axios": "^1.13.6",
+    "element-plus": "^2.14.8",
+    "pinia": "^3.0.4",
+    "vue": "^3.5.45",
+    "vue-router": "^4.6.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.11",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vue-tsc": "^3.3.14"
+  }
+}
