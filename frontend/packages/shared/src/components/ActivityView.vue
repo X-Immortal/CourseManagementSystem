@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { ElButton, ElInput, ElTable, ElTableColumn } from 'element-plus';
+import {
+  ElButton,
+  ElCheckbox,
+  ElInput,
+  ElOption,
+  ElSelect,
+  ElTable,
+  ElTableColumn,
+} from 'element-plus';
 import { ref, watch } from 'vue';
 import { usePortal } from '../workspace/usePortal';
 import { apiErrorMessage } from '../http/client';
@@ -13,7 +21,7 @@ import {
 const { api, termId } = usePortal();
 const search = ref('');
 const appliedSearch = ref('');
-const action = ref<ActivityAction>();
+const action = ref<ActivityAction | ''>('');
 const page = ref(0);
 const allTerms = ref(false);
 const entries = ref<Activity[]>([]);
@@ -34,7 +42,7 @@ async function refresh() {
       termId: allTerms.value ? null : termId.value,
       page: page.value,
       search: appliedSearch.value,
-      action: action.value,
+      action: action.value || undefined,
     });
     if (request === latest) {
       entries.value = data.entries;
@@ -75,11 +83,11 @@ watch(page, refresh);
         clearable
         @clear="applySearch"
       />
-      <select v-model="action" aria-label="操作类型">
-        <option :value="undefined">全部操作类型</option>
-        <option v-for="(label, key) in activityLabels" :key="key" :value="key">{{ label }}</option>
-      </select>
-      <label><input v-model="allTerms" type="checkbox" /> 全部学期（含目录与方案）</label>
+      <el-select v-model="action" aria-label="操作类型" style="width: 180px">
+        <el-option value="" label="全部操作类型" />
+        <el-option v-for="(label, key) in activityLabels" :key="key" :value="key" :label="label" />
+      </el-select>
+      <el-checkbox v-model="allTerms">全部学期（含目录与方案）</el-checkbox>
       <el-button native-type="submit" type="primary">查询</el-button>
     </form>
     <p v-if="errorMessage" role="alert">
@@ -117,7 +125,7 @@ watch(page, refresh);
 <style scoped>
 h1 {
   font-size: 24px;
-  color: #19394b;
+  color: var(--cms-heading-color);
 }
 .activity-controls,
 .pager {
@@ -129,13 +137,6 @@ h1 {
 }
 .activity-controls .el-input {
   width: min(100%, 300px);
-}
-.activity-controls select {
-  font: inherit;
-  padding: 6px;
-  color: inherit;
-  border: 1px solid #abbcc3;
-  border-radius: 4px;
 }
 .pager {
   justify-content: flex-end;

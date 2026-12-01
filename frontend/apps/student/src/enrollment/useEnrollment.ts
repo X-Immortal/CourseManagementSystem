@@ -1,33 +1,9 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { useRoute, useRouter, type LocationQuery } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { apiErrorMessage, toApiClientError, usePortal } from '@cms/shared';
 import { enrollmentApi } from './api';
+import { blankFilters, filtersFromQuery, queryFromFilters } from './filters';
 import type { Entry, Gap, Reason, Search } from './types';
-
-const blank = (): Search => ({
-  keyword: '',
-  code: '',
-  name: '',
-  teacher: '',
-  campus: '',
-  department: '',
-  category: '',
-  categoryId: '',
-  courseId: '',
-  weekday: '',
-  period: '',
-  hideFull: false,
-  hideConflict: false,
-});
-function filtersFrom(query: LocationQuery): Search {
-  const values = blank();
-  for (const key of Object.keys(values) as (keyof Search)[]) {
-    const item = query[key];
-    if (key === 'hideFull' || key === 'hideConflict') values[key] = item === 'true';
-    else values[key] = typeof item === 'string' ? item : '';
-  }
-  return values;
-}
 interface Pending {
   user: number;
   term: number;
@@ -42,7 +18,7 @@ export function useEnrollment() {
     route = useRoute(),
     router = useRouter();
   const term = computed(() => terms.value.find((t) => t.id === termId.value));
-  const filters = reactive(blank()),
+  const filters = reactive<Search>(blankFilters()),
     items = ref<Entry[]>([]),
     official = ref<Entry[]>([]),
     gaps = ref<Gap[]>([]);
@@ -93,7 +69,7 @@ export function useEnrollment() {
     const id = termId.value,
       request = ++searchRequest;
     if (id === null) return;
-    const query = filtersFrom(route.query);
+    const query = filtersFromQuery(route.query);
     Object.assign(filters, query);
     loading.value = true;
     error.value = '';
@@ -136,14 +112,7 @@ export function useEnrollment() {
     }
   }
   async function apply(clear = false) {
-    const values = clear ? blank() : { ...filters };
-    const query = { ...route.query };
-    for (const key of Object.keys(values) as (keyof Search)[]) {
-      const value = values[key];
-      if (value) query[key] = String(value);
-      else delete query[key];
-    }
-    delete query.page;
+    const query = queryFromFilters(route.query, filters, clear);
     if (router.resolve({ path: route.path, query }).fullPath === route.fullPath) await search();
     else await router.replace({ path: route.path, query });
   }

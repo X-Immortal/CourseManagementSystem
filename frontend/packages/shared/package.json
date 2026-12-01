@@ -11,6 +11,9 @@
     "./styles/theme.css": "./src/styles/theme.css",
     "./activity": "./src/components/ActivityView.vue",
     "./teaching": "./src/teaching/ChangeView.vue",
+    "./teaching/catalog": "./src/teaching/catalog.ts",
+    "./teaching/useTeaching": "./src/teaching/useTeaching.ts",
+    "./teaching/panel.css": "./src/teaching/TeachingPanel.css",
     "./progress": "./src/progress/index.ts"
   },
   "dependencies": {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton, ElOption, ElSelect } from 'element-plus';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { PortalAuthModule } from '../stores/auth';
@@ -25,6 +26,10 @@ const {
 const logoutError = ref('');
 const identity = computed(() => auth.user?.displayName ?? '');
 
+function handleTermChange(value: unknown) {
+  if (typeof value === 'number') void selectTerm(value);
+}
+
 async function logout() {
   try {
     await auth.logout();
@@ -46,26 +51,27 @@ async function logout() {
         </div>
       </div>
       <div class="account">
-        <span>{{ identity }}</span><button type="button" @click="logout">退出登录</button>
+        <span>{{ identity }}</span><el-button link class="masthead-logout" @click="logout"
+          >退出登录</el-button
+        >
       </div>
     </div>
   </header>
   <div class="portal-frame">
     <div class="term-bar">
-      <label
-        >当前学期
-        <select
+      <div class="term-selector">
+        <span>当前学期</span>
+        <el-select
           aria-label="当前学期"
-          :value="termId ?? ''"
+          class="term-select"
+          :model-value="termId ?? undefined"
           :disabled="!terms.length"
-          @change="selectTerm(Number(($event.target as HTMLSelectElement).value))"
+          :placeholder="loadingTerms ? '正在读取' : '暂无学期'"
+          @change="handleTermChange"
         >
-          <option v-if="!terms.length" value="">
-            {{ loadingTerms ? '正在读取' : '暂无学期' }}
-          </option>
-          <option v-for="t in terms" :key="t.id" :value="t.id">{{ t.name }}</option>
-        </select>
-      </label>
+          <el-option v-for="t in terms" :key="t.id" :label="t.name" :value="t.id" />
+        </el-select>
+      </div>
       <span v-if="context && portal.key === 'student'">{{
         context.program || '未配置培养方案'
       }}</span>
@@ -84,9 +90,9 @@ async function logout() {
           {{ context.results }}</router-link
         >
       </template>
-      <button v-if="contextError" type="button" @click="refreshContext">
+      <el-button v-if="contextError" link @click="refreshContext">
         {{ contextError }} · 重新读取
-      </button>
+      </el-button>
     </div>
     <nav class="sections" :aria-label="portal.shortLabel + '导航'">
       <router-link
@@ -99,7 +105,7 @@ async function logout() {
     </nav>
     <p v-if="logoutError" role="alert">{{ logoutError }}</p>
     <p v-if="termsError" role="alert">
-      {{ termsError }} <button type="button" @click="reloadTerms">重新读取学期</button>
+      {{ termsError }} <el-button link @click="reloadTerms">重新读取学期</el-button>
     </p>
     <main id="portal-content" tabindex="-1"><router-view /></main>
   </div>
@@ -111,16 +117,16 @@ async function logout() {
   left: 12px;
   top: -100px;
   z-index: 10;
-  background: white;
+  background: var(--cms-bg-surface);
   padding: 10px;
 }
 .skip:focus {
   top: 10px;
 }
 .masthead {
-  color: white;
-  background: #17384b;
-  border-bottom: 3px solid #57aaa0;
+  color: var(--cms-bg-surface);
+  background: var(--cms-masthead-bg);
+  border-bottom: 3px solid var(--cms-masthead-accent);
 }
 .masthead-inner,
 .portal-frame {
@@ -148,7 +154,7 @@ async function logout() {
 .brand-mark {
   display: grid;
   place-items: center;
-  border: 1px solid #7fa6ac;
+  border: 1px solid var(--cms-masthead-border);
   border-radius: 6px;
   font: 600 22px serif;
   width: 38px;
@@ -160,46 +166,44 @@ async function logout() {
   letter-spacing: 0.04em;
 }
 .brand small {
-  color: #b9d1d6;
+  color: var(--cms-masthead-muted);
 }
-.account button,
-.term-bar button {
-  border: 0;
-  background: transparent;
+.masthead-logout,
+.term-bar :deep(.el-button) {
   color: inherit;
   text-decoration: underline;
-  cursor: pointer;
   font: inherit;
+  padding: 0;
+}
+.masthead-logout:hover,
+.masthead-logout:focus-visible {
+  color: var(--cms-masthead-muted);
 }
 .term-bar {
   flex-wrap: wrap;
   gap: 12px 22px;
-  color: #40596a;
+  color: var(--cms-nav-text);
   padding: 18px 0 12px;
 }
-.term-bar label {
+.term-selector {
   display: flex;
   gap: 8px;
   align-items: center;
 }
-.term-bar select {
-  font: inherit;
-  color: #203e50;
-  background: white;
-  border: 1px solid #9cabb4;
-  border-radius: 4px;
-  padding: 5px;
+.term-select {
+  width: 200px;
+  max-width: 100%;
 }
 .term-bar a {
-  color: #225b62;
+  color: var(--cms-link-color);
 }
 .sections {
   gap: clamp(14px, 3vw, 44px);
-  border-bottom: 1px solid #b9c9ce;
+  border-bottom: 1px solid var(--cms-nav-border);
   overflow: auto;
 }
 .sections a {
-  color: #40596a;
+  color: var(--cms-nav-text);
   text-decoration: none;
   padding: 9px 0 11px;
   white-space: nowrap;
@@ -207,8 +211,8 @@ async function logout() {
   font-weight: 600;
 }
 .sections a.router-link-active {
-  color: #0c5c56;
-  border-bottom-color: #08756c;
+  color: var(--cms-nav-active);
+  border-bottom-color: var(--cms-nav-active-border);
 }
 main {
   padding: 22px 0 48px;
@@ -224,6 +228,9 @@ main {
   .term-bar {
     gap: 7px;
     font-size: 13px;
+  }
+  .term-select {
+    width: 180px;
   }
   .sections {
     gap: 16px;

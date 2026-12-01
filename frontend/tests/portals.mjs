@@ -49,6 +49,17 @@ async function openPage(page, name) {
   await page.locator('nav.sections').getByRole('link', { name, exact: true }).click();
 }
 
+async function selectOption(page, label, optionName) {
+  await page
+    .locator('.el-select__wrapper')
+    .filter({ has: page.getByRole('combobox', { name: label }) })
+    .click();
+  await page
+    .locator('.el-select-dropdown:visible')
+    .getByRole('option', { name: optionName })
+    .click();
+}
+
 async function search(student, value) {
   await student.getByRole('searchbox').fill(value);
   const ready = student.waitForResponse(
@@ -110,7 +121,8 @@ async function verifyStudent() {
     .click();
   await page.getByText('设计田野实践已退选', { exact: true }).waitFor();
 
-  await page.getByRole('combobox', { name: '当前学期' }).selectOption('1');
+  await selectOption(page, '当前学期', '2025—2026 春季学期');
+  await page.waitForURL((url) => url.searchParams.get('termId') === '1');
   await openPage(page, '培养进度');
   await page.waitForURL(
     (url) => url.pathname.endsWith('/progress') && url.searchParams.get('termId') === '1',
@@ -132,7 +144,8 @@ async function verifyStudent() {
   await capture(page, 'student-progress');
   await page.setViewportSize({ width: 390, height: 844 });
   await openPage(page, '选课工作区');
-  await page.getByRole('combobox', { name: '当前学期' }).selectOption('2');
+  await selectOption(page, '当前学期', '2026—2027 秋季学期');
+  await page.waitForURL((url) => url.searchParams.get('termId') === '2');
   await cards.first().waitFor();
   assert.ok(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),

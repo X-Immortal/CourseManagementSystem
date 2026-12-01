@@ -100,10 +100,12 @@ async function handleSubmit(): Promise<void> {
       </div>
       <h1>选择登录身份</h1>
       <nav aria-label="角色入口切换">
-        <button
+        <el-button
           v-for="item in PORTAL_LIST"
           :key="item.key"
+          text
           :aria-current="item.key === portal.key ? 'page' : undefined"
+          class="portal-switch-btn"
           :class="{ selected: item.key === portal.key }"
           @click="switchPortal(item.key)"
         >
@@ -112,7 +114,7 @@ async function handleSubmit(): Promise<void> {
             ><b>{{ item.shortLabel }}</b
             ><small>{{ portalTasks[item.key] }}</small></span
           ><el-icon><ArrowRight /></el-icon>
-        </button>
+        </el-button>
       </nav>
     </section>
     <section class="form-panel" aria-labelledby="login-heading">
@@ -183,71 +185,80 @@ async function handleSubmit(): Promise<void> {
   align-content: center;
   align-items: center;
   padding: 48px 24px;
-  background: linear-gradient(to right, #edf3f5 0 49%, #f8fafb 49% 100%);
+  background: linear-gradient(
+    to right,
+    var(--cms-login-bg-left) 0 49%,
+    var(--cms-login-bg-right) 49% 100%
+  );
 }
 .identity {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #234861;
+  color: var(--cms-login-brand);
 }
 .identity > .el-icon {
   width: 39px;
   height: 39px;
   border-radius: 9px;
-  background: #234861;
-  color: white;
+  background: var(--cms-login-brand);
+  color: var(--cms-bg-surface);
   font-size: 24px;
 }
 h1 {
   margin: 32px 0 16px;
   font-size: 30px;
-  color: #18354b;
+  color: var(--cms-heading-color);
 }
 nav {
   display: grid;
   gap: 8px;
 }
-nav button {
+.portal-switch-btn {
+  height: auto;
+  margin-left: 0;
+  justify-content: flex-start;
   font: inherit;
   text-align: left;
-  cursor: pointer;
-  display: flex;
-  gap: 15px;
-  align-items: center;
   border: 1px solid transparent;
   padding: 13px 16px;
-  color: #29485c;
+  color: var(--cms-login-nav-text);
   border-radius: 8px;
   background: transparent;
 }
-nav button.selected {
-  border-color: #aec8cb;
-  background: #fff;
+.portal-switch-btn :deep(> span) {
+  width: 100%;
+  display: flex;
+  gap: 15px;
+  align-items: center;
 }
-nav button:hover {
-  background: #fff;
+.portal-switch-btn.selected {
+  border-color: var(--cms-login-nav-border);
+  background: var(--cms-bg-surface);
 }
-nav button .el-icon {
+.portal-switch-btn:hover {
+  background: var(--cms-bg-surface);
+}
+.portal-switch-btn .el-icon {
   font-size: 19px;
 }
-nav button .el-icon:last-child {
+.portal-switch-btn .el-icon:last-child {
   margin-left: auto;
 }
 nav small {
   display: block;
-  color: #52677a;
+  color: var(--cms-login-muted);
   margin-top: 2px;
 }
 .form-panel {
-  border: 1px solid #d9e2e7;
+  border: 1px solid var(--cms-login-panel-border);
   border-radius: 12px;
-  background: white;
+  background: var(--cms-bg-surface);
   padding: clamp(25px, 4vw, 45px);
-  box-shadow: 0 10px 30px #1a35520a;
+  box-shadow: 0 10px 30px var(--cms-login-shadow);
 }
 .form-panel h2 {
-  color: #17334c;
+  color: var(--cms-heading-color);
   font-size: 24px;
   margin: 0 0 24px;
 }
@@ -262,14 +273,14 @@ nav small {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  border-top: 1px solid #e1e7eb;
+  border-top: 1px solid var(--cms-border-color);
   padding-top: 17px;
-  color: #405a6d;
+  color: var(--cms-nav-text);
 }
 @media (max-width: 720px) {
   .login {
     grid-template-columns: minmax(0, 430px);
-    background: #f0f4f6;
+    background: var(--cms-login-bg-mobile);
     gap: 18px;
     align-content: start;
     padding: 28px 16px;
@@ -281,14 +292,17 @@ nav small {
   nav {
     display: flex;
   }
-  nav button {
+  .portal-switch-btn {
     padding: 9px;
-    gap: 5px;
     flex: 1;
     justify-content: center;
   }
+  .portal-switch-btn :deep(> span) {
+    gap: 5px;
+    justify-content: center;
+  }
   nav small,
-  nav button .el-icon:last-child {
+  .portal-switch-btn .el-icon:last-child {
     display: none;
   }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElButton, ElDialog } from 'element-plus';
+import { ElButton, ElDialog, ElInput } from 'element-plus';
 import { computed, ref } from 'vue';
 import { usePortal } from '@cms/shared';
 import {
@@ -8,11 +8,8 @@ import {
   timeText,
   weekday,
   type Section,
-} from '../../../../packages/shared/src/teaching/catalog';
-import {
-  useTeachingAction,
-  useTeachingQuery,
-} from '../../../../packages/shared/src/teaching/useTeaching';
+} from '@cms/shared/teaching/catalog';
+import { useTeachingAction, useTeachingQuery } from '@cms/shared/teaching/useTeaching';
 
 const props = defineProps<{ section: Section; mode: 'preview' | 'close' | 'cancel' }>();
 const emit = defineEmits<{ saved: []; close: [] }>();
@@ -133,7 +130,10 @@ function apply() {
           停开将撤销本班
           {{ p.details.section.enrolled }} 人的有效选课。原选课记录和停开原因可在操作记录中核对。
         </p>
-        <label class="teaching-field">停开原因<textarea v-model.trim="reason" required /></label>
+        <div class="teaching-field">
+          <span>停开原因</span>
+          <el-input v-model.trim="reason" type="textarea" :rows="3" required />
+        </div>
       </form>
       <p v-if="failure" role="alert" class="teaching-error">{{ failure }}</p>
       <div

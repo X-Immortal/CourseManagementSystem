@@ -1,17 +1,9 @@
 <script setup lang="ts">
-import { ElButton, ElDialog, ElEmpty } from 'element-plus';
+import { ElButton, ElDialog, ElInput, ElInputNumber, ElTable, ElTableColumn } from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { usePortal } from '@cms/shared';
-import {
-  catalogApi,
-  localDateTime,
-  type Course,
-  type Term,
-} from '../../../../packages/shared/src/teaching/catalog';
-import {
-  useTeachingAction,
-  useTeachingQuery,
-} from '../../../../packages/shared/src/teaching/useTeaching';
+import { catalogApi, localDateTime, type Course, type Term } from '@cms/shared/teaching/catalog';
+import { useTeachingAction, useTeachingQuery } from '@cms/shared/teaching/useTeaching';
 
 const props = defineProps<{ mode: 'courses' | 'terms' }>();
 const portal = usePortal();
@@ -108,63 +100,43 @@ function save() {
       {{ error }} <el-button @click="reload">重试</el-button>
     </div>
     <template v-if="mode === 'courses'">
-      <input
+      <el-input
         v-model="query"
-        class="teaching-search"
+        clearable
         aria-label="查找课程"
         placeholder="搜索课号、课名、单位或类别"
       />
-      <div class="teaching-scroll">
-        <table class="teaching-table">
-          <thead>
-            <tr>
-              <th>课程号</th>
-              <th>课程名称</th>
-              <th>开课单位</th>
-              <th>类别</th>
-              <th>学分</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="c in courses" :key="c.id">
-              <td>{{ c.code }}</td>
-              <td>{{ c.name }}</td>
-              <td>{{ c.department }}</td>
-              <td>{{ c.category }}</td>
-              <td>{{ c.credits }}</td>
-              <td><el-button link type="primary" @click="editCourse(c)">编辑</el-button></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <el-empty v-if="directory && !courses.length" description="没有匹配的课程" />
+      <el-table v-if="!error" :data="courses" empty-text="没有匹配的课程" row-key="id">
+        <el-table-column prop="code" label="课程号" min-width="110" />
+        <el-table-column prop="name" label="课程名称" min-width="160" />
+        <el-table-column prop="department" label="开课单位" min-width="140" />
+        <el-table-column prop="category" label="类别" min-width="110" />
+        <el-table-column prop="credits" label="学分" width="80" />
+        <!-- @vue-generic {import('@cms/shared/teaching/catalog').Course} -->
+        <el-table-column label="操作" width="90">
+          <template #default="{ row }"
+            ><el-button link type="primary" @click="editCourse(row)">编辑</el-button></template
+          >
+        </el-table-column>
+      </el-table>
     </template>
-    <div v-else class="teaching-scroll">
-      <table class="teaching-table">
-        <thead>
-          <tr>
-            <th>学期</th>
-            <th>开学日期</th>
-            <th>教学周</th>
-            <th>补选窗口（本地时间）</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="t in directory?.terms" :key="t.id">
-            <td>{{ t.name }}</td>
-            <td>{{ t.startsOn }}</td>
-            <td>{{ t.weekCount }}</td>
-            <td>
-              {{ new Date(t.enrollmentOpens).toLocaleString() }} —
-              {{ new Date(t.enrollmentCloses).toLocaleString() }}
-            </td>
-            <td><el-button link type="primary" @click="editTerm(t)">编辑</el-button></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <el-table v-else-if="!error" :data="directory?.terms ?? []" empty-text="暂无学期" row-key="id">
+      <el-table-column prop="name" label="学期" min-width="160" />
+      <el-table-column prop="startsOn" label="开学日期" min-width="120" />
+      <el-table-column prop="weekCount" label="教学周" width="85" />
+      <el-table-column label="补选窗口（本地时间）" min-width="260">
+        <template #default="{ row }">
+          {{ new Date(row.enrollmentOpens).toLocaleString() }} —
+          {{ new Date(row.enrollmentCloses).toLocaleString() }}
+        </template>
+      </el-table-column>
+      <!-- @vue-generic {import('@cms/shared/teaching/catalog').Term} -->
+      <el-table-column label="操作" width="90">
+        <template #default="{ row }"
+          ><el-button link type="primary" @click="editTerm(row)">编辑</el-button></template
+        >
+      </el-table-column>
+    </el-table>
     <el-dialog
       v-model="dialog"
       class="teaching-dialog"
@@ -172,33 +144,53 @@ function save() {
     >
       <form @submit.prevent="save">
         <div v-if="mode === 'courses'" class="teaching-form">
-          <label>课程号<input v-model.trim="course.code" required /></label
-          ><label>课程名称<input v-model.trim="course.name" required /></label>
-          <label>开课单位<input v-model.trim="course.department" required /></label
-          ><label>课程类别<input v-model.trim="course.category" required /></label>
-          <label
-            >学分<input
-              v-model.number="course.credits"
-              type="number"
-              min="0"
-              max="999.99"
-              step=".01"
-              required
-          /></label>
-          <label class="teaching-full">课程简介<textarea v-model="course.description" /></label>
+          <div class="teaching-field">
+            <span>课程号</span><el-input v-model.trim="course.code" required />
+          </div>
+          <div class="teaching-field">
+            <span>课程名称</span><el-input v-model.trim="course.name" required />
+          </div>
+          <div class="teaching-field">
+            <span>开课单位</span><el-input v-model.trim="course.department" required />
+          </div>
+          <div class="teaching-field">
+            <span>课程类别</span><el-input v-model.trim="course.category" required />
+          </div>
+          <div class="teaching-field">
+            <span>学分</span>
+            <el-input-number
+              v-model="course.credits"
+              :min="0"
+              :max="999.99"
+              :precision="2"
+              :step="0.5"
+              style="width: 100%"
+            />
+          </div>
+          <div class="teaching-field teaching-full">
+            <span>课程简介</span>
+            <el-input v-model="course.description" type="textarea" :rows="3" />
+          </div>
         </div>
         <div v-else class="teaching-form">
-          <label>学期名称<input v-model.trim="term.name" required /></label
-          ><label>开学日期<input v-model="term.startsOn" type="date" required /></label>
-          <label
-            >教学周数<input v-model.number="term.weekCount" type="number" min="1" max="32" required
-          /></label>
-          <label
-            >补选开始<input v-model="term.enrollmentOpens" type="datetime-local" required
-          /></label>
-          <label
-            >补选结束<input v-model="term.enrollmentCloses" type="datetime-local" required
-          /></label>
+          <div class="teaching-field">
+            <span>学期名称</span><el-input v-model.trim="term.name" required />
+          </div>
+          <div class="teaching-field">
+            <span>开学日期</span><el-input v-model="term.startsOn" type="date" required />
+          </div>
+          <div class="teaching-field">
+            <span>教学周数</span>
+            <el-input-number v-model="term.weekCount" :min="1" :max="32" style="width: 100%" />
+          </div>
+          <div class="teaching-field">
+            <span>补选开始</span>
+            <el-input v-model="term.enrollmentOpens" type="datetime-local" required />
+          </div>
+          <div class="teaching-field">
+            <span>补选结束</span>
+            <el-input v-model="term.enrollmentCloses" type="datetime-local" required />
+          </div>
         </div>
         <p v-if="failure" role="alert" class="teaching-error">{{ failure }}</p>
         <el-button type="primary" native-type="submit" :loading="busy">保存</el-button>

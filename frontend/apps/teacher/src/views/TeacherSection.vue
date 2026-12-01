@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { ElButton, ElDialog, ElEmpty, ElRadioButton, ElRadioGroup } from 'element-plus';
+import {
+  ElButton,
+  ElDialog,
+  ElInput,
+  ElOption,
+  ElRadioButton,
+  ElRadioGroup,
+  ElSelect,
+  ElTable,
+  ElTableColumn,
+} from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { usePortal } from '@cms/shared';
 import {
@@ -8,11 +18,8 @@ import {
   timeText,
   type Content,
   type Student,
-} from '../../../../packages/shared/src/teaching/catalog';
-import {
-  useTeachingAction,
-  useTeachingQuery,
-} from '../../../../packages/shared/src/teaching/useTeaching';
+} from '@cms/shared/teaching/catalog';
+import { useTeachingAction, useTeachingQuery } from '@cms/shared/teaching/useTeaching';
 
 const props = defineProps<{ id: number }>();
 const emit = defineEmits<{ close: []; saved: [] }>();
@@ -80,24 +87,33 @@ function save() {
         ></el-radio-group
       >
       <form v-if="tab === 'content'" class="teaching-stack" @submit.prevent="save">
-        <label class="teaching-field"
-          >考核说明<textarea
+        <div class="teaching-field">
+          <span>考核说明</span>
+          <el-input
             v-model="content.assessment"
+            type="textarea"
+            :rows="4"
             :readonly="section.status === 'CANCELLED'"
           />
-        </label>
-        <label class="teaching-field"
-          >教学大纲<textarea
+        </div>
+        <div class="teaching-field">
+          <span>教学大纲</span>
+          <el-input
             v-model="content.syllabus"
+            type="textarea"
+            :rows="4"
             :readonly="section.status === 'CANCELLED'"
           />
-        </label>
-        <label class="teaching-field"
-          >教学周历<textarea
+        </div>
+        <div class="teaching-field">
+          <span>教学周历</span>
+          <el-input
             v-model="content.calendar"
+            type="textarea"
+            :rows="4"
             :readonly="section.status === 'CANCELLED'"
           />
-        </label>
+        </div>
         <div class="teaching-head">
           <div class="teaching-caption">
             最近发布
@@ -119,39 +135,33 @@ function save() {
       </form>
       <div v-else class="teaching-stack">
         <div class="teaching-form">
-          <label>搜索名单<input v-model="keyword" placeholder="姓名、学号、专业或年级" /></label>
-          <label
-            >选课来源<select v-model="source">
-              <option value="">全部来源</option>
-              <option v-for="(label, key) in sourceText" :key="key" :value="key">
-                {{ label }}
-              </option>
-            </select></label
-          >
+          <div class="teaching-field">
+            <span>搜索名单</span>
+            <el-input v-model="keyword" clearable placeholder="姓名、学号、专业或年级" />
+          </div>
+          <div class="teaching-field">
+            <span>选课来源</span>
+            <el-select v-model="source" style="width: 100%">
+              <el-option value="" label="全部来源" />
+              <el-option
+                v-for="(label, key) in sourceText"
+                :key="key"
+                :value="key"
+                :label="label"
+              />
+            </el-select>
+          </div>
         </div>
-        <div class="teaching-scroll">
-          <table class="teaching-table">
-            <thead>
-              <tr>
-                <th>学号</th>
-                <th>姓名</th>
-                <th>专业</th>
-                <th>入学年级</th>
-                <th>来源</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="s in rows" :key="s.id">
-                <td>{{ s.username }}</td>
-                <td>{{ s.name }}</td>
-                <td>{{ s.major }}</td>
-                <td>{{ s.entryYear }}</td>
-                <td>{{ sourceText[s.source] }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <el-empty v-if="!rows.length" description="没有符合条件的学生" />
+        <el-table :data="rows" empty-text="没有符合条件的学生" row-key="id">
+          <el-table-column prop="username" label="学号" min-width="110" />
+          <el-table-column prop="name" label="姓名" min-width="100" />
+          <el-table-column prop="major" label="专业" min-width="140" />
+          <el-table-column prop="entryYear" label="入学年级" width="100" />
+          <!-- @vue-generic {import('@cms/shared/teaching/catalog').Student} -->
+          <el-table-column label="来源" width="90">
+            <template #default="{ row }">{{ sourceText[row.source] }}</template>
+          </el-table-column>
+        </el-table>
       </div>
     </div>
   </el-dialog>
