@@ -15,7 +15,17 @@ spring:
     problemdetails:
       enabled: true
 mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
   configuration:
     map-underscore-to-camel-case: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
 springdoc:
   use-fqn: true
+app:
+  security:
+    jwt:
+      private-key: ${JWT_PRIVATE_KEY:}

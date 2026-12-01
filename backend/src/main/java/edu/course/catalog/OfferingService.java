@@ -18,6 +18,7 @@ import java.util.List;
 @Service
 class OfferingService {
     private final SectionMapper sections;
+    private final MeetingMapper meetings;
     private final TermMapper terms;
     private final CourseMapper courses;
     private final AcademicLocks locks;
@@ -26,12 +27,14 @@ class OfferingService {
 
     OfferingService(
             SectionMapper sections,
+            MeetingMapper meetings,
             TermMapper terms,
             CourseMapper courses,
             AcademicLocks locks,
             AuditTrail audit,
             EnrollmentAdministration enrollment) {
         this.sections = sections;
+        this.meetings = meetings;
         this.terms = terms;
         this.courses = courses;
         this.locks = locks;
@@ -75,13 +78,13 @@ class OfferingService {
         validateMeetings(input, terms.selectById(term).weekCount);
         long section;
         if (id == null) {
-            section = sections.insert(input);
+            section = sections.insertSection(input);
         } else {
             section = id;
             if (sections.updateDraft(id, input) != 1)
                 throw new DomainException(CONFLICT, "仅可编辑开课草稿");
             sections.rules(id, input.rules());
-            sections.clearMeetings(id);
+            meetings.deleteBySectionId(id);
         }
         for (MeetingForm m : input.meetings()) {
             sections.insertMeeting(

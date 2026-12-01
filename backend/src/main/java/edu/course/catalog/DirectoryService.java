@@ -4,8 +4,6 @@ import static edu.course.catalog.CatalogModels.*;
 import static edu.course.shared.AuditAction.*;
 import static edu.course.shared.ErrorCode.*;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-
 import edu.course.academic.AcademicLocks;
 import edu.course.shared.AuditTrail;
 import edu.course.shared.DomainException;
@@ -31,14 +29,11 @@ class DirectoryService {
     }
 
     List<Term> terms() {
-        return terms.selectList(
-                Wrappers.<Term>lambdaQuery()
-                        .orderByDesc(Term::getStartsOn)
-                        .orderByDesc(Term::getId));
+        return terms.listOrdered();
     }
 
     List<Course> courses() {
-        return courses.selectList(Wrappers.<Course>lambdaQuery().orderByAsc(Course::getCode));
+        return courses.listOrderedByCode();
     }
 
     @Transactional

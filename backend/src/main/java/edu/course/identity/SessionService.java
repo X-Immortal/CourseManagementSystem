@@ -1,7 +1,5 @@
 package edu.course.identity;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-
 import edu.course.shared.DomainException;
 import edu.course.shared.ErrorCode;
 
@@ -59,11 +57,7 @@ class SessionService {
     record Issued(Session session, String refresh) {}
 
     Issued login(Role role, String username, String password) {
-        var user =
-                accounts.selectOne(
-                        Wrappers.lambdaQuery(Account.class)
-                                .eq(Account::getUsername, username)
-                                .eq(Account::getRole, role));
+        var user = accounts.findByUsernameAndRole(username, role);
         if (user == null || !passwords.matches(password, user.passwordHash)) {
             throw new DomainException(ErrorCode.UNAUTHENTICATED, "请核对账号、密码和登录入口");
         }
