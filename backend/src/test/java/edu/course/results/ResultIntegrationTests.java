@@ -1,0 +1,201 @@
+package edu.course.results;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import edu.course.support.IntegrationSupport;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+class ResultIntegrationTests extends IntegrationSupport {
+    @Test
+    void teacherDraftSubmissionReturnAndConfirmationKeepOneAttemptAndHideUnconfirmedGrades() throws Exception {
+        long term = term(), course = course();
+        bind(program(course, 2));
+        long section = section(term, course, teacher, 3, List.of());
+        publish(section);
+        enroll(student, section);
+        String path = teacherPath(section);
+        call(teacher2, "PUT", path, grade(74), 403);
+        call(teacher, "PUT", "/teacher/results/sections/" + section + "/students/" + student2.id(), grade(74), 409);
+        long id = call(teacher, "PUT", path, grade(74), 200).asLong();
+        assertHidden(term);
+        assertThat(call(teacher, "POST", path + "/submit", grade(74), 200).asLong()).isEqualTo(id);
+        assertHidden(term);
+        call(teacher, "PUT", path, grade(75), 409);
+        call(admin, "POST", "/admin/results/" + id + "/return", Map.of("reason", "核对项目总评"), 200);
+        var roster = call(teacher, "GET", "/teacher/results/sections/" + section + "/roster", null, 200).get(0);
+        assertThat(roster.path("status").asText()).isEqualTo("RETURNED");
+        assertThat(roster.path("reviewNote").asText()).isEqualTo("核对项目总评");
+        assertHidden(term);
+        assertThat(call(teacher, "POST", path + "/submit", grade(81), 200).asLong()).isEqualTo(id);
+        call(admin, "POST", "/admin/results/" + id + "/confirm", Map.of("decision", Map.of("categoryId", Long.MAX_VALUE)), 400);
+        assertThat(snapshot(id).path("status").asText()).isEqualTo("SUBMITTED");
+        assertThat(snapshot(id).path("confirmed_at").isNull()).isTrue();
+        assertThat(count("SELECT count(*) FROM activity WHERE subject_id=? AND action='CONFIRM_RESULT'", student.id())).isZero();
+        call(admin, "POST", "/admin/results/" + id + "/confirm", Map.of(), 200);
+        var confirmed = progress(term).path("confirmed");
+        assertThat(confirmed.size()).isEqualTo(1);
+        assertThat(confirmed.get(0).path("id").asLong()).isEqualTo(id);
+        assertThat(confirmed.get(0).path("score").asInt()).isEqualTo(81);
+        assertThat(progress(term).path("counts").path("completedCredits").asInt()).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM course_result WHERE student_id=? AND term_id=? AND course_id=?",
+                student.id(), term, course)).isEqualTo(1);
+        call(admin, "POST", "/admin/results/" + id + "/confirm", Map.of(), 409);
+        call(admin, "POST", "/admin/results/" + id + "/return", Map.of("reason", "重复退回"), 409);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DRAFT", "SUBMITTED", "RETURNED"})
+    void directRegistrationReusesTheTeacherAttempt(String state) throws Exception {
+        long term = term(), course = course();
+        bind(program(course, 2));
+        long section = section(term, course, teacher, 3, List.of());
+        publish(section);
+        enroll(student, section);
+        long id = call(teacher, "PUT", teacherPath(section), grade(74), 200).asLong();
+        if (!state.equals("DRAFT")) call(teacher, "POST", teacherPath(section) + "/submit", grade(74), 200);
+        if (state.equals("RETURNED")) call(admin, "POST", "/admin/results/" + id + "/return", Map.of("reason", "复核"), 200);
+        assertThat(register(term, course, 88)).isEqualTo(id);
+        assertThat(snapshot(id).path("section_id").asLong()).isEqualTo(section);
+        assertThat(snapshot(id).path("status").asText()).isEqualTo("CONFIRMED");
+        assertThat(snapshot(id).path("score").asInt()).isEqualTo(88);
+        assertThat(count("SELECT count(*) FROM course_result WHERE student_id=? AND term_id=? AND course_id=?",
+                student.id(), term, course)).isEqualTo(1);
+        call(admin, "POST", "/admin/results", registration(term, course, 89), 409);
+        assertThat(progress(term).path("confirmed").size()).isEqualTo(1);
+    }
+
+    @Test
+    void rebindingAndCorrectionPreserveCatalogAndRecognitionSnapshots() throws Exception {
+        long term = term(), course = course();
+        long originalVersion = program(course, 2);
+        bind(originalVersion);
+        long id = register(term, course, 88);
+        var original = snapshot(id);
+        long revision = program(course, 3);
+        assertThat(progress(term).path("version").path("id").asLong()).isEqualTo(originalVersion);
+        call(admin, "PUT", "/admin/courses/" + course, Map.of("code", "REV-" + UUID.randomUUID(),
+                "name", "修订课程名称", "credits", 3, "category", "选修", "department", "测试学院", "description", "修订目录"), 200);
+        bind(revision);
+        assertThat(snapshot(id)).isEqualTo(original);
+        var rebound = progress(term);
+        assertThat(rebound.path("confirmed").get(0).path("recognition").asText()).isEqualTo("OTHER_VERSION");
+        assertThat(rebound.path("counts").path("completedCredits").asInt()).isZero();
+        call(admin, "POST", "/admin/results/" + id + "/correct", Map.of("grade", grade(90), "reason", "复核分数",
+                "decision", Map.of("categoryId", Long.MAX_VALUE)), 400);
+        assertThat(snapshot(id)).isEqualTo(original);
+        assertThat(count("SELECT count(*) FROM result_correction WHERE result_id=?", id)).isZero();
+        call(admin, "POST", "/admin/results/" + id + "/correct", Map.of("grade", grade(90), "reason", "复核原始分数"), 200);
+        var corrected = snapshot(id);
+        assertThat(corrected.path("score").asInt()).isEqualTo(90);
+        for (String field : List.of("course_code", "course_name", "catalog_credits", "version_id", "version_code",
+                "category_id", "category_path", "recognized_credits", "rule_note", "confirmed_by", "confirmed_at")) {
+            assertThat(corrected.path(field)).as(field).isEqualTo(original.path(field));
+        }
+        var audit = db.sql("SELECT before_value::text,after_value::text,reason,corrected_by FROM result_correction WHERE result_id=?")
+                .param(id).query().singleRow();
+        assertThat(json.readTree((String) audit.get("before_value"))).isEqualTo(original);
+        assertThat(json.readTree((String) audit.get("after_value"))).isEqualTo(corrected);
+        assertThat(audit.get("corrected_by")).isEqualTo(admin.id());
+        assertThat(audit.get("reason")).isEqualTo("复核原始分数");
+        var history = call(student, "GET", "/student/progress/results/" + id + "/history", null, 200).get(0);
+        assertThat(history.path("beforeScore").asInt()).isEqualTo(88);
+        assertThat(history.path("afterScore").asInt()).isEqualTo(90);
+        assertThat(history.path("beforeVersion")).isEqualTo(history.path("afterVersion"));
+        call(student2, "GET", "/student/progress/results/" + id + "/history", null, 404);
+    }
+
+    @Test
+    void repeatAcrossTermsRemainsPendingRecognitionWithoutDoubleCountingCredits() throws Exception {
+        long earlier = term("2020-01-06"), later = term("2021-01-04"), course = course();
+        bind(program(course, 2));
+        long first = register(earlier, course, 80);
+        long repeat = register(later, course, 90);
+        assertThat(repeat).isNotEqualTo(first);
+        assertThat(progress(earlier).path("confirmed").size()).isEqualTo(1);
+        var overview = progress(later);
+        assertThat(overview.path("confirmed").valueStream().map(r -> r.path("recognition").asText()).toList())
+                .containsExactlyInAnyOrder("COUNTED", "REPEAT");
+        assertThat(overview.path("counts").path("completedCredits").asInt()).isEqualTo(2);
+        assertThat(overview.path("counts").path("completedCourses").asInt()).isEqualTo(1);
+        assertThat(overview.path("pendingRecognition").asInt()).isEqualTo(1);
+        assertThat(db.sql("SELECT recognition FROM recognized_result WHERE id=?").param(repeat).query(String.class).single())
+                .isEqualTo("REPEAT");
+    }
+
+    @Test
+    void duplicateCourseInNestedProgramRollsBackVersionCategoriesAndPool() throws Exception {
+        long course = course();
+        var form = new HashMap<>(programForm(course, 2));
+        var category = new HashMap<>(category(course, 2));
+        category.put("children", List.of(category(course, 2)));
+        form.put("categories", List.of(category));
+        long categories = count("SELECT count(*) FROM program_category");
+        long pool = count("SELECT count(*) FROM program_pool");
+        call(admin, "POST", "/admin/programs", form, 400);
+        assertThat(count("SELECT count(*) FROM program_version WHERE code=?", form.get("code"))).isZero();
+        assertThat(count("SELECT count(*) FROM program_category")).isEqualTo(categories);
+        assertThat(count("SELECT count(*) FROM program_pool")).isEqualTo(pool);
+        assertThat(count("SELECT count(*) FROM activity WHERE actor_id=? AND action='PUBLISH_PROGRAM'", admin.id())).isZero();
+    }
+
+    private Map<String, Object> grade(int score) { return Map.of("score", score, "passed", true); }
+
+    private String teacherPath(long section) {
+        return "/teacher/results/sections/" + section + "/students/" + student.id();
+    }
+
+    private JsonNode progress(long term) throws Exception {
+        return call(student, "GET", "/student/progress?termId=" + term, null, 200);
+    }
+
+    private void assertHidden(long term) throws Exception {
+        var overview = progress(term);
+        assertThat(overview.path("confirmed").size()).isZero();
+        assertThat(overview.path("studying").size()).isEqualTo(1);
+        for (var row : overview.path("studying")) {
+            assertThat(row.has("score")).isFalse();
+            assertThat(row.has("gradeLabel")).isFalse();
+        }
+    }
+
+    private Map<String, Object> category(long course, int credits) {
+        return Map.of("name", "专业核心", "minCredits", credits, "minCourses", 1, "notes", "",
+                "children", List.of(), "courses", List.of(Map.of("courseId", course, "required", true,
+                        "credits", credits, "ruleNote", "按培养方案认定")));
+    }
+
+    private Map<String, Object> programForm(long course, int credits) {
+        return Map.of("code", "IT-" + UUID.randomUUID(), "name", "测试培养方案", "major", "软件工程",
+                "entryYear", 2024, "studyType", "本科", "minCredits", credits, "notes", "",
+                "categories", List.of(category(course, credits)));
+    }
+
+    private long program(long course, int credits) throws Exception {
+        return call(admin, "POST", "/admin/programs", programForm(course, credits), 200).asLong();
+    }
+
+    private void bind(long version) throws Exception {
+        call(admin, "PUT", "/admin/programs/students/" + student.id(), Map.of("versionId", version), 200);
+    }
+
+    private Map<String, Object> registration(long term, long course, int score) {
+        return Map.of("studentId", student.id(), "termId", term, "courseId", course, "grade", grade(score));
+    }
+
+    private long register(long term, long course, int score) throws Exception {
+        return call(admin, "POST", "/admin/results", registration(term, course, score), 200).asLong();
+    }
+
+    private JsonNode snapshot(long id) {
+        return json.readTree(db.sql("SELECT to_jsonb(r)::text FROM course_result r WHERE id=?")
+                .param(id).query(String.class).single());
+    }
+}

@@ -29,7 +29,24 @@ docker compose up -d --build
 
 开发环境使用 Java 21、Maven 和 Node.js 24。先用 `docker compose up -d postgres redis` 启动依赖。在 `backend` 目录执行 `mvn spring-boot:run` 启动 API。在 `frontend` 目录执行 `corepack pnpm install --frozen-lockfile` 和 `corepack pnpm dev` 启动三端开发服务器。前端检查命令为 `corepack pnpm typecheck`、`corepack pnpm lint`、`corepack pnpm format:check` 和 `corepack pnpm build`。
 
-以下验收使用独立的初始演示库。开课和培养用例会写入测试课程、成绩和操作记录。按下列顺序执行可先复核初始数据，再验证写入与更正。
+后端单元测试直接运行，不启动 Spring 容器或 Docker：
+
+```sh
+cd backend
+mvn test
+```
+
+Spring Boot 集成测试需要 Java 21、Maven、Docker、Bash 和 OpenSSL。在仓库根目录执行：
+
+```sh
+./backend/test-integration.sh
+```
+
+脚本创建一次性 `postgres:17-alpine` 和 `redis:8-alpine` 容器，绑定随机本机端口，按顺序加载 `deploy/init/*.sql`，然后执行 `mvn -Pintegration verify`。测试数据位于临时容器的内存文件系统，脚本退出时删除容器及其匿名卷，不使用 `course-workflows` 的数据库或卷。测试连接参数由脚本生成，缺少参数时集成测试直接失败。可用 `./backend/test-integration.sh -Dit.test=SessionIntegrationTests` 单独运行一个集成测试类。
+
+默认 `mvn test` 由 Surefire 使用 JUnit 5 执行 `*Test.java`。`integration` profile 使用与 Spring Boot 4.1.3 一致的 JUnit 6，以满足 Spring 7 测试扩展的版本要求；先运行单元测试，再由 Failsafe 执行 `*IntegrationTests.java`。集成测试保留真实安全过滤链，通过登录取得 JWT，覆盖会话轮换、并发选退、开课与按周变更、培养方案和成绩追溯。每个用例使用独立账号和业务数据。报告分别位于 `backend/target/surefire-reports` 和 `backend/target/failsafe-reports`。
+
+以下全栈系统验收使用独立的初始演示库。开课和培养用例会写入测试课程、成绩和操作记录。按下列顺序执行可先复核初始数据，再验证写入与更正。
 
 ```sh
 cd frontend
