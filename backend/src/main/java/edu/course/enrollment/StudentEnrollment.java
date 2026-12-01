@@ -29,11 +29,8 @@ class StudentEnrollment {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page search(long student, Search search) {
-        var filter = new EnrollmentMapper.SearchFilter(search);
-        long total = mapper.countSearch(student, filter);
-        long offset = (long) (search.pageNumber() - 1) * search.pageSize();
-        var sections = mapper.searchSections(student, filter, search.pageSize(), offset);
-        return new Page(entries(student, search.termId(), sections), total);
+        var matches = mapper.search(student, search);
+        return new Page(entries(student, search.termId(), matches.getRecords()), matches.getTotal());
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

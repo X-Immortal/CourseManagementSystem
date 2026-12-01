@@ -3,7 +3,9 @@ package edu.course.enrollment;
 import static edu.course.enrollment.EnrollmentRecords.*;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import edu.course.academic.EnrollmentSource;
 
@@ -100,13 +102,13 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
                         .set(EnrollmentEntity::getUpdatedAt, OffsetDateTime.now()));
     }
 
-    long countSearch(@Param("student") long student, @Param("q") SearchFilter q);
+    default IPage<Section> search(long student, Search q) {
+        return searchSections(
+                Page.of(q.pageNumber(), q.pageSize()), student, new SearchFilter(q));
+    }
 
-    List<Section> searchSections(
-            @Param("student") long student,
-            @Param("q") SearchFilter q,
-            @Param("size") int size,
-            @Param("offset") long offset);
+    IPage<Section> searchSections(
+            IPage<Section> page, @Param("student") long student, @Param("q") SearchFilter q);
 
     List<Section> official(@Param("student") long student, @Param("term") long term);
 

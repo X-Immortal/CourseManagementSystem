@@ -88,18 +88,11 @@
         </where>
     </sql>
 
-    <select id="countSearch" resultType="long">
-        SELECT count(*)
-        <include refid="sectionJoins"/>
-        <include refid="searchWhere"/>
-    </select>
-
     <select id="searchSections" resultType="edu.course.enrollment.EnrollmentRecords$Section">
         SELECT <include refid="sectionFields"/>
         <include refid="sectionJoins"/>
         <include refid="searchWhere"/>
         ORDER BY c.code,s.class_code,s.id
-        LIMIT #{size} OFFSET #{offset}
     </select>
 
     <select id="official" resultType="edu.course.enrollment.EnrollmentRecords$Section">

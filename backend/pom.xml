@@ -44,6 +44,11 @@
       <version>3.5.18</version>
     </dependency>
     <dependency>
+      <groupId>com.baomidou</groupId>
+      <artifactId>mybatis-plus-jsqlparser</artifactId>
+      <version>3.5.18</version>
+    </dependency>
+    <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
@@ -79,6 +84,9 @@
         <configuration>
           <includes><include>**/*IntegrationTests.java</include></includes>
           <failIfNoTests>true</failIfNoTests>
+          <systemPropertyVariables>
+            <spring.config.import></spring.config.import>
+          </systemPropertyVariables>
         </configuration>
         <executions>
           <execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution>
