@@ -16,14 +16,14 @@ docker compose up -d --build --wait
 | [教师端](http://localhost:8170/teacher/) | `teacher`、`teacher2` | 查看本人名单，编辑教学内容，申请指定周次的地点变更，按班录入成绩。 |
 | [教务端](http://localhost:8170/admin/) | `admin` | 配置补选轮次，预览并发布教学班，审批调课，发布培养方案版本及确认成绩。 |
 
-各端登录页的“填入样例”可填写默认账号。演示账号的密码为 `CourseDemo2026!`。运行 `docker compose stop` 可停止服务并保留数据。Web、PostgreSQL 和 Redis 默认分别监听本机 8170、55432 和 56379 端口，可复制根目录 `.env.example` 为 `.env` 并通过 `WEB_PORT`、`DB_PORT`、`REDIS_PORT`（兼容 `CACHE_PORT`）及 `JWT_PRIVATE_KEY` 调整。
+各端登录页的“填入样例”可填写默认账号。演示账号的密码为 `CourseDemo2026!`。运行 `docker compose stop` 可停止服务并保留数据。Web、PostgreSQL 和 Redis 默认分别监听本机 8170、55432 和 56379 端口，无需额外复制配置模板即可直接启动；如需覆盖端口、数据库口令或签名密钥，可在 `.env` 中设置 `WEB_PORT`、`DB_PORT`、`REDIS_PORT`（兼容 `CACHE_PORT`）及 `JWT_PRIVATE_KEY`。
 
 ## 工程结构
 
-- `backend` 使用 Java 21 和 Spring Boot。身份、开课、教学变更、选退、培养方案、成绩与进度按业务模块组织；本机覆盖配置可参考 `backend/src/main/resources/application-local.yml.example`。
-- `frontend/apps` 的三个 Vue 应用按角色独立构建。`frontend/packages/shared` 提供登录、学期上下文及跨端共用的教学和培养组件。
+- `backend` 使用 Java 21 和 Spring Boot。身份、开课、教学变更、选退、培养方案、成绩与进度按业务模块组织；主配置自动导入可选的本机覆盖文件 `backend/src/main/resources/application-local.yml`（已忽略并在打包及镜像构建时排除）。
+- `frontend/apps` 的三个 Vue 应用按角色独立构建，容器内仅负责静态资源托管与路由回退，`deploy/nginx/` 提供入口反向代理。`frontend/packages/shared` 提供登录、学期上下文及跨端共用的教学和培养组件。
 - `deploy/postgres/schema/` 和 `deploy/postgres/demo/` 分别保存 PostgreSQL 建表脚本和演示样例数据。`deploy/dev/` 提供仅含 PostgreSQL 与 Redis 的本机开发中间件编排，`deploy/test/` 提供独立端口与数据卷的容器化测试/验收编排。Redis 保存各角色的刷新凭证。
-- [需求规格](docs/srs.md)说明业务行为和验收场景，[系统架构](docs/architecture.md)说明模块写入职责、数据关系与并发边界。[OpenAPI 契约](docs/openapi.yaml)来自运行中的后端，也可使用[交互式接口文档](http://localhost:8170/api/swagger-ui/index.html)。
+- [工作约定](AGENTS.md)说明文档权威来源与工程边界，[需求规格](docs/srs.md)说明业务行为和验收场景，[系统架构](docs/architecture.md)说明模块写入职责、数据关系与并发边界。[OpenAPI 契约](docs/openapi.yaml)来自运行中的后端，也可使用[交互式接口文档](http://localhost:8170/api/swagger-ui/index.html)。
 
 ## 开发与验证
 
@@ -33,7 +33,7 @@ docker compose up -d --build --wait
 docker compose -f deploy/dev/docker-compose.yml up -d --wait
 ```
 
-若需自定义端口或密码，可先在 `deploy/dev/` 下复制 `.env.example` 为 `.env`。在 `backend` 目录执行 `mvn spring-boot:run` 启动 API（如使用 `backend/src/main/resources/application-local.yml`，需附加 `-Dspring-boot.run.profiles=local`）。在 `frontend` 目录执行 `corepack pnpm install --frozen-lockfile` 和 `corepack pnpm dev` 启动三端开发服务器。前端检查命令为 `corepack pnpm typecheck`、`corepack pnpm lint`、`corepack pnpm format:check` 和 `corepack pnpm build`。
+若需自定义端口或密码，可在 `deploy/dev/.env` 中覆盖环境变量。在 `backend` 目录执行 `mvn spring-boot:run` 启动 API。在 `frontend` 目录执行 `corepack pnpm install --frozen-lockfile` 和 `corepack pnpm dev` 启动三端开发服务器。前端检查命令为 `corepack pnpm typecheck`、`corepack pnpm lint`、`corepack pnpm format:check`、`corepack pnpm test` 和 `corepack pnpm build`。
 
 后端单元测试直接运行，不启动 Spring 容器或 Docker：
 

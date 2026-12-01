@@ -1,14 +1,16 @@
 # 课程系统架构设计
 
-版本 2.0，2026-11-30。
+版本 2.1，2026-12-01。
 
 ## 运行结构
 
-三个 Vue 3、TypeScript 应用通过独立路径提供学生、教师、教务界面。同一 Nginx 托管静态构建并转发同源 API。Spring Boot 模块化单体以 PostgreSQL 事务完成业务写入。Redis 存储各角色路径的轮换刷新凭证；短期访问令牌只在前端内存中保存。后端使用 Java 21、Spring Security 和 MyBatis-Plus。前端使用 Vue Router、Element Plus 与 pnpm workspace。
+三个 Vue 3、TypeScript 应用通过独立路径提供学生、教师、教务界面。前端静态 Nginx 容器仅托管编译产物与前端路由回退，入口 Nginx 容器统一转发静态资源与同源 `/api` 请求。Spring Boot 模块化单体以 PostgreSQL 事务完成业务写入。Redis 存储各角色路径的轮换刷新凭证；短期访问令牌只在前端内存中保存。后端使用 Java 21、Spring Security 和 MyBatis-Plus。前端使用 Vue Router、Element Plus 与 pnpm workspace。
 
 ```mermaid
 flowchart LR
-  Portal[三端工作区] --> Web[Nginx] --> App[Spring Boot]
+  Portal[三端工作区] --> Gateway[入口 Nginx]
+  Gateway --> Web[前端静态容器]
+  Gateway --> App[Spring Boot]
   App --> DB[(PostgreSQL)]
   App --> Sessions[(Redis)]
 ```
