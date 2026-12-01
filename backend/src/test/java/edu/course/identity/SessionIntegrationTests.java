@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import edu.course.support.IntegrationSupport;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -69,40 +71,58 @@ class SessionIntegrationTests extends IntegrationSupport {
         }
     }
 
-    @Test
-    void concurrentRefreshConsumesExactlyOneCredentialAndRejectsReplay() throws Exception {
-        String oldKey = key(student);
-        assertThat(redis.opsForValue().get(oldKey)).isEqualTo(Long.toString(student.id()));
+    @ParameterizedTest
+    @ValueSource(strings = {"student", "teacher", "admin"})
+    void concurrentRefreshConsumesExactlyOneCredentialAndRejectsReplay(String role) throws Exception {
+        var current = session(role);
+        String path = "/auth/" + role + "/refresh";
+        String oldKey = key(current);
+        assertThat(redis.opsForValue().get(oldKey)).isEqualTo(Long.toString(current.id()));
         var results = race(
-                () -> raw(null, "POST", "/auth/student/refresh", null, student.refresh()),
-                () -> raw(null, "POST", "/auth/student/refresh", null, student.refresh()));
+                () -> raw(null, "POST", path, null, current.refresh()),
+                () -> raw(null, "POST", path, null, current.refresh()));
         assertThat(results).extracting(r -> r.getResponse().getStatus()).containsExactlyInAnyOrder(200, 401);
         assertThat(redis.hasKey(oldKey)).isFalse();
         var winner = results.stream().filter(r -> r.getResponse().getStatus() == 200).findFirst().orElseThrow();
-        var next = new Session(student.id(), student.username(), "student", body(winner).path("accessToken").asText(),
+        var next = new Session(current.id(), current.username(), role, body(winner).path("accessToken").asText(),
                 refreshCookie(winner));
-        assertThat(next.refresh().getValue()).isNotEqualTo(student.refresh().getValue());
-        assertThat(redis.opsForValue().get(key(next))).isEqualTo(Long.toString(student.id()));
+        assertThat(body(winner).path("user").path("role").asText()).isEqualTo(role.toUpperCase(java.util.Locale.ROOT));
+        assertThat(next.refresh().getValue()).isNotEqualTo(current.refresh().getValue());
+        assertThat(redis.opsForValue().get(key(next))).isEqualTo(Long.toString(current.id()));
         assertThat(redis.getExpire(key(next))).isBetween(604_700L, 604_800L);
-        assertStatus(raw(null, "POST", "/auth/student/refresh", null, student.refresh()), 401);
+        assertStatus(raw(null, "POST", path, null, current.refresh()), 401);
         call(next, "GET", "/terms", null, 200);
-        assertStatus(raw(null, "POST", "/auth/student/refresh", null, next.refresh()), 200);
+        assertStatus(raw(null, "POST", path, null, next.refresh()), 200);
     }
 
-    @Test
-    void logoutAndWrongPortalRefreshLeaveOtherPortalSessionsUsable() throws Exception {
-        assertStatus(raw(null, "POST", "/auth/admin/refresh", null, student.refresh()), 401);
-        assertThat(redis.hasKey(key(student))).isTrue();
-        var logout = raw(null, "POST", "/auth/student/logout", null, student.refresh());
+    @ParameterizedTest
+    @ValueSource(strings = {"student", "teacher", "admin"})
+    void logoutAndWrongPortalRefreshLeaveOtherPortalSessionsUsable(String role) throws Exception {
+        var current = session(role);
+        String path = "/auth/" + role;
+        String wrongPortal = role.equals("admin") ? "teacher" : "admin";
+        assertStatus(raw(null, "POST", "/auth/" + wrongPortal + "/refresh", null, current.refresh()), 401);
+        assertThat(redis.hasKey(key(current))).isTrue();
+        var logout = raw(null, "POST", path + "/logout", null, current.refresh());
         assertStatus(logout, 204);
         assertThat(refreshCookie(logout).getMaxAge()).isZero();
-        assertThat(refreshCookie(logout).getPath()).isEqualTo("/api/auth/student");
-        assertThat(redis.hasKey(key(student))).isFalse();
-        assertStatus(raw(null, "POST", "/auth/student/refresh", null, student.refresh()), 401);
-        for (var session : List.of(teacher, admin)) {
+        assertThat(refreshCookie(logout).getPath()).isEqualTo("/api" + path);
+        assertThat(redis.hasKey(key(current))).isFalse();
+        assertStatus(raw(null, "POST", path + "/refresh", null, current.refresh()), 401);
+        for (var session : List.of(student, teacher, admin)) {
+            if (session.role().equals(role)) continue;
             assertThat(redis.hasKey(key(session))).isTrue();
             assertStatus(raw(null, "POST", "/auth/" + session.role() + "/refresh", null, session.refresh()), 200);
         }
+    }
+
+    private Session session(String role) {
+        return switch (role) {
+            case "student" -> student;
+            case "teacher" -> teacher;
+            case "admin" -> admin;
+            default -> throw new IllegalArgumentException(role);
+        };
     }
 
     private String key(Session session) throws Exception {

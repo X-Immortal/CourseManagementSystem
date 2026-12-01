@@ -73,10 +73,19 @@ public abstract class IntegrationSupport {
                 INSERT INTO app_user(username,password_hash,display_name,role,major,entry_year)
                 SELECT ?,password_hash,?,role,major,entry_year FROM app_user WHERE username=? RETURNING id
                 """).params(username, username, role).query(Long.class).single();
+        var session = login(role, username);
+        assertThat(session.id()).isEqualTo(id);
+        return session;
+    }
+
+    protected Session login(String role, String username) throws Exception {
         var result = raw(null, "POST", "/auth/" + role + "/login",
                 Map.of("username", username, "password", "CourseDemo2026!"));
         assertStatus(result, 200);
-        return new Session(id, username, role, body(result).path("accessToken").asText(), refreshCookie(result));
+        var user = body(result).path("user");
+        assertThat(user.path("username").asText()).isEqualTo(username);
+        assertThat(user.path("role").asText()).isEqualTo(role.toUpperCase(java.util.Locale.ROOT));
+        return new Session(user.path("id").asLong(), username, role, body(result).path("accessToken").asText(), refreshCookie(result));
     }
 
     protected MvcResult raw(Session session, String method, String path, Object payload, Cookie... cookies)
@@ -101,6 +110,15 @@ public abstract class IntegrationSupport {
                 .withFailMessage("%s %s: expected %d, got %d: %s", result.getRequest().getMethod(),
                         result.getRequest().getRequestURI(), expected, result.getResponse().getStatus(),
                         result.getResponse().getContentAsString()).isEqualTo(expected);
+    }
+
+    protected JsonNode query(Session session, String path, Map<String, ?> parameters) throws Exception {
+        var builder = request(HttpMethod.GET, "/api" + path).contextPath("/api")
+                .header("Authorization", "Bearer " + session.token());
+        parameters.forEach((name, value) -> builder.queryParam(name, value.toString()));
+        var result = mvc.perform(builder).andReturn();
+        assertStatus(result, 200);
+        return body(result);
     }
 
     protected JsonNode body(MvcResult result) throws Exception {

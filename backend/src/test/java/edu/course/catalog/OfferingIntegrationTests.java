@@ -6,12 +6,80 @@ import edu.course.support.IntegrationSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 class OfferingIntegrationTests extends IntegrationSupport {
+    @Test
+    void termsSortByDateThenIdAndCannotShrinkBelowScheduledWeeks() throws Exception {
+        long term = term("2021-01-04");
+        term("2021-01-04");
+        term("2020-01-06");
+        var terms = call(student, "GET", "/terms", null, 200).valueStream().toList();
+        assertThat(terms).isSortedAccordingTo(Comparator.comparing((JsonNode n) -> n.path("startsOn").asText())
+                .thenComparingLong(n -> n.path("id").asLong()).reversed());
+        long section = section(term, course(), teacher, 3, List.of(meeting("A", 12, 14)));
+        publish(section);
+        var original = terms.stream().filter(t -> t.path("id").asLong() == term).findFirst().orElseThrow();
+        var form = new HashMap<String, Object>();
+        for (String field : List.of("name", "startsOn", "enrollmentOpens", "enrollmentCloses")) {
+            form.put(field, original.path(field).asText());
+        }
+        form.put("weekCount", 13);
+        call(admin, "PUT", "/admin/terms/" + term, form, 409);
+        assertThat(count("SELECT week_count FROM term WHERE id=?", term)).isEqualTo(18);
+        assertThat(count("SELECT count(*) FROM activity WHERE term_id=? AND action='UPDATE_TERM'", term)).isZero();
+        form.put("weekCount", 14);
+        call(admin, "PUT", "/admin/terms/" + term, form, 200);
+        assertThat(count("SELECT week_count FROM term WHERE id=?", term)).isEqualTo(14);
+    }
+
+    @Test
+    void concurrentTeachingContentAndCapacityEditsPreserveBothChanges() throws Exception {
+        long section = section(term(), course(), teacher, 3, List.of());
+        publish(section);
+        var content = Map.of("syllabus", "课堂观察", "assessment", "项目评估", "calendar", "第 12 周研讨");
+        var results = race(
+                () -> raw(teacher, "PUT", "/teacher/sections/" + section + "/content", content),
+                () -> raw(admin, "PUT", "/admin/sections/" + section + "/rules", Map.of("capacity", 4)));
+        for (var result : results) assertStatus(result, 204);
+        var saved = call(admin, "GET", "/admin/sections/" + section, null, 200).path("section");
+        assertThat(saved.path("capacity").asInt()).isEqualTo(4);
+        content.forEach((key, value) -> assertThat(saved.path(key).asText()).isEqualTo(value));
+        assertThat(saved.path("contentUpdatedAt").isNull()).isFalse();
+        call(teacher2, "PUT", "/teacher/sections/" + section + "/content", content, 403);
+        assertThat(call(admin, "GET", "/admin/sections/" + section, null, 200).path("section")).isEqualTo(saved);
+        assertThat(count("SELECT count(*) FROM activity WHERE section_id=? AND action='UPDATE_CONTENT'", section)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM activity WHERE section_id=? AND action='UPDATE_SECTION'", section)).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentClosureAndCancellationEndCancelledWithEachEnrollmentWithdrawnOnce() throws Exception {
+        long term = term();
+        long section = section(term, course(), teacher, 3, List.of());
+        publish(section);
+        enroll(student, section);
+        enroll(student2, section);
+        String path = "/admin/sections/" + section;
+        var results = race(
+                () -> raw(admin, "POST", path + "/close", null),
+                () -> raw(admin, "POST", path + "/cancel", Map.of("reason", "合班停开")));
+        assertThat(results.get(0).getResponse().getStatus()).isIn(204, 409);
+        assertStatus(results.get(1), 204);
+        assertThat(call(admin, "GET", path, null, 200).path("section").path("status").asText()).isEqualTo("CANCELLED");
+        assertThat(count("SELECT count(*) FROM enrollment WHERE section_id=? AND active", section)).isZero();
+        assertThat(count("SELECT count(*) FROM activity WHERE section_id=? AND action='ADMIN_CANCEL_SECTION_DROP'", section)).isEqualTo(2);
+        for (var who : List.of(student, student2)) {
+            assertThat(call(who, "GET", "/student/enrollments/" + section, null, 200).path("active").asBoolean()).isFalse();
+            assertThat(query(who, "/student/enrollment-history", Map.of("termId", term))
+                    .valueStream().map(e -> e.path("action").asText()).toList()).containsExactly("ADMIN_CANCEL_SECTION_DROP", "ENROLL");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void publicationChecksTeacherAndRoomConflictsOnOverlappingWeeks(boolean sameTeacher) throws Exception {

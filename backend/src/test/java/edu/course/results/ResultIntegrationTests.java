@@ -24,16 +24,21 @@ class ResultIntegrationTests extends IntegrationSupport {
         String path = teacherPath(section);
         call(teacher2, "PUT", path, grade(74), 403);
         call(teacher, "PUT", "/teacher/results/sections/" + section + "/students/" + student2.id(), grade(74), 409);
+        call(teacher, "PUT", path, Map.of("passed", true), 400);
+        assertThat(count("SELECT count(*) FROM course_result WHERE student_id=?", student.id())).isZero();
         long id = call(teacher, "PUT", path, grade(74), 200).asLong();
         assertHidden(term);
+        assertThat(progress(term).path("pendingConfirmation").asInt()).isZero();
         assertThat(call(teacher, "POST", path + "/submit", grade(74), 200).asLong()).isEqualTo(id);
         assertHidden(term);
+        assertThat(progress(term).path("pendingConfirmation").asInt()).isEqualTo(1);
         call(teacher, "PUT", path, grade(75), 409);
         call(admin, "POST", "/admin/results/" + id + "/return", Map.of("reason", "核对项目总评"), 200);
         var roster = call(teacher, "GET", "/teacher/results/sections/" + section + "/roster", null, 200).get(0);
         assertThat(roster.path("status").asText()).isEqualTo("RETURNED");
         assertThat(roster.path("reviewNote").asText()).isEqualTo("核对项目总评");
         assertHidden(term);
+        assertThat(progress(term).path("pendingConfirmation").asInt()).isZero();
         assertThat(call(teacher, "POST", path + "/submit", grade(81), 200).asLong()).isEqualTo(id);
         call(admin, "POST", "/admin/results/" + id + "/confirm", Map.of("decision", Map.of("categoryId", Long.MAX_VALUE)), 400);
         assertThat(snapshot(id).path("status").asText()).isEqualTo("SUBMITTED");
@@ -70,6 +75,47 @@ class ResultIntegrationTests extends IntegrationSupport {
                 student.id(), term, course)).isEqualTo(1);
         call(admin, "POST", "/admin/results", registration(term, course, 89), 409);
         assertThat(progress(term).path("confirmed").size()).isEqualTo(1);
+        var roster = call(teacher, "GET", "/teacher/results/sections/" + section + "/roster", null, 200);
+        assertThat(roster.size()).isEqualTo(1);
+        assertThat(roster.get(0).path("resultId").asLong()).isEqualTo(id);
+        assertThat(roster.get(0).path("status").asText()).isEqualTo("CONFIRMED");
+        assertThat(roster.get(0).path("score").asInt()).isEqualTo(88);
+    }
+
+    @Test
+    void unboundStudentCanReceiveGradeOnlyResultsWithoutASectionAndAuditRetainsTermAndOwner() throws Exception {
+        long term = term(), otherTerm = term("2021-01-04"), course = course();
+        long id = call(admin, "POST", "/admin/results", Map.of("studentId", student.id(), "termId", term,
+                "courseId", course, "grade", Map.of("gradeLabel", "良好", "passed", true)), 200).asLong();
+        var original = snapshot(id);
+        assertThat(original.path("section_id").isNull()).isTrue();
+        assertThat(original.path("score").isNull()).isTrue();
+        var overview = progress(term);
+        assertThat(overview.path("version").isNull()).isTrue();
+        assertThat(overview.path("categories").size()).isZero();
+        assertThat(overview.path("pendingRecognition").asInt()).isEqualTo(1);
+        assertThat(overview.path("counts").path("completedCredits").asInt()).isZero();
+        assertThat(overview.path("confirmed").get(0).path("recognition").asText()).isEqualTo("UNASSIGNED");
+        var filters = Map.of("termId", term, "action", "REGISTER_RESULT");
+        var activity = query(admin, "/activity", filters).path("entries");
+        assertThat(activity.size()).isEqualTo(1);
+        assertThat(activity.get(0).path("detail").asText()).contains(Long.toString(id));
+        assertThat(activity.get(0).path("studentName").asText()).isEqualTo(student.username());
+        assertThat(query(student, "/activity", filters).path("entries")).isEqualTo(activity);
+        assertThat(query(student2, "/activity", filters).path("entries").size()).isZero();
+        assertThat(query(admin, "/activity", Map.of("termId", otherTerm, "action", "REGISTER_RESULT"))
+                .path("entries").size()).isZero();
+        call(student, "GET", "/admin/results?termId=" + term, null, 403);
+        call(admin, "POST", "/admin/results/" + id + "/correct", Map.of("grade",
+                Map.of("gradeLabel", "优秀", "passed", true), "reason", "复核原始等级"), 200);
+        var history = call(student, "GET", "/student/progress/results/" + id + "/history", null, 200).get(0);
+        assertThat(history.path("beforeGrade").asText()).isEqualTo("良好");
+        assertThat(history.path("afterGrade").asText()).isEqualTo("优秀");
+        assertThat(history.path("beforeScore").isNull()).isTrue();
+        assertThat(history.path("afterScore").isNull()).isTrue();
+        assertThat(history.path("beforeVersion")).isEqualTo(history.path("afterVersion"));
+        assertThat(history.path("beforeRule")).isEqualTo(history.path("afterRule"));
+        call(student2, "GET", "/student/progress/results/" + id + "/history", null, 404);
     }
 
     @Test
