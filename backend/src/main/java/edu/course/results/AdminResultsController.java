@@ -15,22 +15,20 @@ import java.util.List;
 @RestController
 @RequestMapping("/admin/results")
 public class AdminResultsController {
-    private final ResultQueries query;
     private final ResultService service;
 
-    public AdminResultsController(ResultQueries query, ResultService service) {
-        this.query = query;
+    public AdminResultsController(ResultService service) {
         this.service = service;
     }
 
     @GetMapping
     public List<Entry> list(@RequestParam long termId) {
-        return query.entries(termId);
+        return service.entries(termId);
     }
 
     @GetMapping("/{id}/history")
     public List<Change> history(@PathVariable long id) {
-        return query.history(id, null);
+        return service.history(id, null);
     }
 
     @PostMapping

@@ -3,6 +3,8 @@ package edu.course.workspace;
 import edu.course.identity.Actor;
 import edu.course.identity.Role;
 import edu.course.shared.AuditAction;
+import edu.course.shared.DomainException;
+import edu.course.shared.ErrorCode;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -16,30 +18,40 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 class WorkspaceController {
-    private final WorkspaceQueries queries;
+    private final WorkspaceMapper mapper;
 
-    WorkspaceController(WorkspaceQueries queries) {
-        this.queries = queries;
+    WorkspaceController(WorkspaceMapper mapper) {
+        this.mapper = mapper;
     }
 
     @GetMapping("/workspace-context")
-    WorkspaceQueries.Context context(@AuthenticationPrincipal Jwt jwt, @RequestParam long termId) {
-        return queries.context(Actor.id(jwt), Role.valueOf(jwt.getClaimAsString("role")), termId);
+    WorkspaceMapper.Context context(@AuthenticationPrincipal Jwt jwt, @RequestParam long termId) {
+        var result =
+                mapper.context(
+                        Actor.id(jwt), jwt.getClaimAsString("role"), termId);
+        if (result == null) {
+            throw new DomainException(ErrorCode.NOT_FOUND, "学期不存在");
+        }
+        return result;
     }
 
     @GetMapping("/activity")
-    WorkspaceQueries.Page activity(
+    WorkspaceMapper.Page activity(
             @AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) Long termId,
             @RequestParam(defaultValue = "") @Size(max = 100) String search,
             @RequestParam(required = false) AuditAction action,
             @RequestParam(defaultValue = "0") @Min(0) @Max(100000) int page) {
-        return queries.activity(
-                Actor.id(jwt),
-                Role.valueOf(jwt.getClaimAsString("role")),
-                termId,
-                search,
-                action,
-                page);
+        var role = Role.valueOf(jwt.getClaimAsString("role"));
+        var entries =
+                mapper.activity(
+                        Actor.id(jwt),
+                        role.name(),
+                        termId,
+                        search == null ? "" : search.strip(),
+                        action == null ? null : action.name(),
+                        page * 25);
+        boolean more = entries.size() > 25;
+        return new WorkspaceMapper.Page(more ? entries.subList(0, 25) : entries, more);
     }
 }

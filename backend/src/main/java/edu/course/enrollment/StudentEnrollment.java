@@ -10,44 +10,58 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 class StudentEnrollment {
-    private final EnrollmentRepository repo;
+    private final EnrollmentMapper mapper;
     private final AcademicLocks locks;
     private final AuditTrail audit;
 
-    StudentEnrollment(EnrollmentRepository repo, AcademicLocks locks, AuditTrail audit) {
-        this.repo = repo;
+    StudentEnrollment(EnrollmentMapper mapper, AcademicLocks locks, AuditTrail audit) {
+        this.mapper = mapper;
         this.locks = locks;
         this.audit = audit;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page search(long student, Search search) {
-        var matches = repo.search(student, search);
-        return new Page(entries(student, search.termId(), matches.sections()), matches.total());
+        var filter = new EnrollmentMapper.SearchFilter(search);
+        long total = mapper.countSearch(student, filter);
+        long offset = (long) (search.pageNumber() - 1) * search.pageSize();
+        var sections = mapper.searchSections(student, filter, search.pageSize(), offset);
+        return new Page(entries(student, search.termId(), sections), total);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<Entry> official(long student, long term) {
-        return entries(student, term, repo.official(student, term));
+        return entries(student, term, mapper.official(student, term));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Entry detail(long student, long section) {
-        var target = repo.visible(student, section);
+        var target = requireVisible(student, section);
         return entries(student, target.termId(), List.of(target)).getFirst();
+    }
+
+    private Section requireVisible(long student, long section) {
+        var result = mapper.visible(student, section);
+        if (result == null) {
+            throw new DomainException(ErrorCode.NOT_FOUND, "教学班不存在或未开放查看");
+        }
+        return result;
     }
 
     private List<Entry> entries(long student, long term, List<Section> sections) {
         if (sections.isEmpty()) return List.of();
         var ids = sections.stream().map(Section::id).toList();
-        var meetings = repo.meetings(ids);
-        var alerts = repo.alerts(student, ids);
-        var profile = repo.profile(student);
-        var refs = repo.references(student, term);
+        var meetings = meetingsBySection(ids);
+        var alerts = alertsBySection(student, ids);
+        var profile = mapper.profile(student);
+        var refs = mapper.references(student, term);
         var now = OffsetDateTime.now();
         return sections.stream()
                 .map(
@@ -64,18 +78,60 @@ class StudentEnrollment {
                 .toList();
     }
 
+    private Map<Long, List<Meeting>> meetingsBySection(List<Long> ids) {
+        var result = new HashMap<Long, List<Meeting>>();
+        for (var row : mapper.meetings(ids)) {
+            result.computeIfAbsent(row.sectionId(), ignored -> new ArrayList<>())
+                    .add(
+                            new Meeting(
+                                    row.meetingId(),
+                                    row.weekday(),
+                                    row.firstPeriod(),
+                                    row.lastPeriod(),
+                                    row.weeks() == null ? List.of() : List.of(row.weeks()),
+                                    row.room(),
+                                    row.changeId()));
+        }
+        return result;
+    }
+
+    private Map<Long, List<ScheduleAlert>> alertsBySection(long student, List<Long> ids) {
+        var result = new HashMap<Long, List<ScheduleAlert>>();
+        for (var row : mapper.alerts(student, ids)) {
+            result.computeIfAbsent(row.sectionId(), ignored -> new ArrayList<>())
+                    .add(
+                            new ScheduleAlert(
+                                    row.kind(),
+                                    row.referenceId(),
+                                    row.name(),
+                                    row.classCode(),
+                                    row.source(),
+                                    row.campus(),
+                                    row.weekday(),
+                                    row.firstPeriod(),
+                                    row.lastPeriod(),
+                                    row.weeks() == null ? List.of() : List.of(row.weeks())));
+        }
+        return result;
+    }
+
     List<Category> gaps(long student, long term) {
-        return repo.gaps(student, term);
+        return mapper.gaps(student, term);
     }
 
     List<Event> history(long student, long term) {
-        return repo.history(student, term);
+        return mapper.history(student, term);
     }
 
     @Transactional
     public Receipt receipt(long student, long section) {
         lock(student, section);
-        return repo.receipt(student, section);
+        return currentReceipt(student, section);
+    }
+
+    private Receipt currentReceipt(long student, long section) {
+        var source = mapper.findActiveSource(student, section);
+        return new Receipt(section, source != null, source);
     }
 
     private void lock(long student, long section) {
@@ -87,20 +143,21 @@ class StudentEnrollment {
     @Transactional
     public void setActive(long student, long section, boolean active) {
         lock(student, section);
-        if (repo.receipt(student, section).active() == active) return;
-        var s = repo.visible(student, section);
+        if (currentReceipt(student, section).active() == active) return;
+        var s = requireVisible(student, section);
         var check =
                 EnrollmentRules.check(
                         s,
-                        repo.profile(student),
-                        repo.references(student, s.termId()),
-                        repo.alerts(student, List.of(section)).getOrDefault(section, List.of()),
+                        mapper.profile(student),
+                        mapper.references(student, s.termId()),
+                        alertsBySection(student, List.of(section))
+                                .getOrDefault(section, List.of()),
                         OffsetDateTime.now());
         var blocks = active ? check.addBlocks() : check.dropBlocks();
         if (!blocks.isEmpty())
             throw new DomainException(ErrorCode.CONFLICT, blocks.getFirst().message(), blocks);
-        if (active) repo.enroll(student, section);
-        else repo.drop(student, section);
+        if (active) mapper.enroll(student, section);
+        else mapper.dropActive(student, section);
         audit.record(
                 student,
                 active ? AuditAction.ENROLL : AuditAction.DROP,

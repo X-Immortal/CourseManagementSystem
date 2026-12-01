@@ -3,7 +3,7 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="edu.course.workspace.WorkspaceMapper">
 
-    <select id="context" resultType="edu.course.workspace.WorkspaceQueries$Context">
+    <select id="context" resultType="edu.course.workspace.WorkspaceMapper$Context">
         SELECT t.id AS term_id, t.name AS term_name,
           (SELECT concat(v.name,' · ',v.code) FROM student_program b JOIN program_version v ON v.id=b.version_id
            WHERE b.student_id=#{actor}) AS program,
@@ -24,7 +24,7 @@
         FROM term t WHERE t.id=#{term}
     </select>
 
-    <select id="activity" resultType="edu.course.workspace.WorkspaceQueries$Entry">
+    <select id="activity" resultType="edu.course.workspace.WorkspaceMapper$Entry">
         SELECT a.id,a.occurred_at,a.action,u.display_name AS actor_name,
                student.display_name AS student_name,c.code AS course_code,c.name AS course_name,
                s.class_code,a.detail

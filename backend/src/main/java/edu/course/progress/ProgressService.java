@@ -3,8 +3,10 @@ package edu.course.progress;
 import static edu.course.progress.ProgressModels.*;
 
 import edu.course.program.ProgramModels.*;
-import edu.course.program.ProgramRepository;
+import edu.course.program.ProgramService;
 import edu.course.results.ResultModels.Recognition;
+import edu.course.shared.DomainException;
+import edu.course.shared.ErrorCode;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -17,19 +19,21 @@ import java.util.stream.Collectors;
 
 @Service
 public class ProgressService {
-    private final ProgressQueries query;
-    private final ProgramRepository programs;
+    private final ProgressMapper mapper;
+    private final ProgramService programs;
 
-    public ProgressService(ProgressQueries query, ProgramRepository programs) {
-        this.query = query;
+    public ProgressService(ProgressMapper mapper, ProgramService programs) {
+        this.mapper = mapper;
         this.programs = programs;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Overview overview(long student, long term) {
-        query.requireTerm(term);
-        var confirmed = query.confirmed(student, term);
-        var studying = query.studying(student, term);
+        if (!mapper.termExists(term)) {
+            throw new DomainException(ErrorCode.NOT_FOUND, "学期不存在");
+        }
+        var confirmed = mapper.confirmed(student, term);
+        var studying = mapper.studying(student, term);
         Plan plan = programs.studentPlan(student);
         Map<Long, Confirmed> completed =
                 confirmed.stream()

@@ -2,7 +2,7 @@ package edu.course.progress;
 
 import edu.course.identity.Actor;
 import edu.course.results.ResultModels.Change;
-import edu.course.results.ResultQueries;
+import edu.course.results.ResultService;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -13,10 +13,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/student/progress")
 public class StudentProgressController {
-    private final ResultQueries results;
+    private final ResultService results;
     private final ProgressService progress;
 
-    public StudentProgressController(ResultQueries results, ProgressService progress) {
+    public StudentProgressController(ResultService results, ProgressService progress) {
         this.results = results;
         this.progress = progress;
     }

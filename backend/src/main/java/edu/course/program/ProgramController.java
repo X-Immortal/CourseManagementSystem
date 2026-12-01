@@ -14,21 +14,19 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/admin/programs")
 public class ProgramController {
     private final ProgramService programs;
-    private final ProgramRepository catalog;
 
-    public ProgramController(ProgramService programs, ProgramRepository catalog) {
+    public ProgramController(ProgramService programs) {
         this.programs = programs;
-        this.catalog = catalog;
     }
 
     @GetMapping
     public Options options() {
-        return catalog.options();
+        return programs.options();
     }
 
     @GetMapping("/{id}")
     public Plan plan(@PathVariable long id) {
-        return catalog.plan(id);
+        return programs.plan(id);
     }
 
     @PostMapping

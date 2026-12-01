@@ -10,26 +10,50 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Service
 public class ResultService {
-    private final ResultRepository results;
+    private final CourseResultMapper mapper;
     private final AcademicLocks locks;
     private final ProgramService programs;
-    private final ResultQueries query;
     private final AuditTrail audit;
 
     public ResultService(
-            ResultRepository results,
+            CourseResultMapper mapper,
             AcademicLocks locks,
             ProgramService programs,
-            ResultQueries query,
             AuditTrail audit) {
-        this.results = results;
+        this.mapper = mapper;
         this.locks = locks;
         this.programs = programs;
-        this.query = query;
         this.audit = audit;
+    }
+
+    public List<Section> sections(long teacher, long term) {
+        return mapper.sections(teacher, term);
+    }
+
+    public List<Roster> roster(long teacher, long section) {
+        requireTeacher(teacher, section);
+        return mapper.roster(teacher, section);
+    }
+
+    public List<Entry> entries(long term) {
+        return mapper.entries(term);
+    }
+
+    public List<Change> history(long result, Long student) {
+        if (student != null && !mapper.existsConfirmedForStudent(result, student)) {
+            throw new DomainException(ErrorCode.NOT_FOUND, "未找到本人的已确认修读记录");
+        }
+        return mapper.history(result);
+    }
+
+    private void requireTeacher(long teacher, long section) {
+        if (!mapper.isTeacherForSection(teacher, section)) {
+            throw new DomainException(ErrorCode.FORBIDDEN, "只能录入本人任课且有效的教学班");
+        }
     }
 
     @Transactional
@@ -37,10 +61,13 @@ public class ResultService {
             long teacher, long section, long student, Grade grade, boolean submit) {
         long term = locks.lockTermForSection(section, false);
         locks.lockStudent(student);
-        query.requireTeacher(teacher, section);
-        long course = results.enrolledCourse(section, student);
+        requireTeacher(teacher, section);
+        Long course = mapper.enrolledCourse(section, student);
+        if (course == null) {
+            throw new DomainException(ErrorCode.CONFLICT, "该学生不在当前有效名单中");
+        }
         var status = submit ? Status.SUBMITTED : Status.DRAFT;
-        long id = results.writeGrade(student, term, course, section, grade, status, false);
+        long id = writeGrade(student, term, course, section, grade, status, false);
         audit.record(
                 teacher,
                 submit ? AuditAction.SUBMIT_RESULT : AuditAction.SAVE_RESULT,
@@ -55,9 +82,12 @@ public class ResultService {
     public long register(long admin, Register input) {
         locks.lockTerm(input.termId());
         locks.lockStudent(input.studentId());
-        Long section = results.enrolledSection(input.studentId(), input.termId(), input.courseId());
+        if (!mapper.courseExists(input.courseId())) {
+            throw new DomainException(ErrorCode.NOT_FOUND, "课程不存在");
+        }
+        Long section = mapper.enrolledSection(input.studentId(), input.termId(), input.courseId());
         long id =
-                results.writeGrade(
+                writeGrade(
                         input.studentId(),
                         input.termId(),
                         input.courseId(),
@@ -85,10 +115,28 @@ public class ResultService {
         return id;
     }
 
+    private long writeGrade(
+            long student,
+            long term,
+            long course,
+            Long section,
+            Grade grade,
+            Status status,
+            boolean direct) {
+        Long id = mapper.writeGrade(student, term, course, section, grade, status, direct);
+        if (id == null) {
+            throw new DomainException(ErrorCode.CONFLICT, "该次修读已提交或确认，请刷新核对处理状态");
+        }
+        return id;
+    }
+
     private Key lockResult(long id, Status expected) {
-        long student = results.studentForResult(id);
+        Long student = mapper.findStudentId(id);
+        if (student == null) {
+            throw new DomainException(ErrorCode.NOT_FOUND, "修读结果不存在");
+        }
         locks.lockStudent(student);
-        var key = results.lockResult(id);
+        var key = mapper.lockResult(id);
         if (key.status() != expected)
             throw new DomainException(ErrorCode.CONFLICT, "当前成绩状态不允许此操作，请刷新核对");
         return key;
@@ -109,7 +157,7 @@ public class ResultService {
 
     private void finish(long admin, Key key, Decision decision) {
         updateRecognition(key, decision);
-        results.confirm(key, admin);
+        mapper.confirm(key.id(), admin);
     }
 
     private void updateRecognition(Key key, Decision decision) {
@@ -124,13 +172,13 @@ public class ResultService {
         }
         BigDecimal credits = d.credits() == null ? rule.credits() : d.credits();
         String note = clean(d.ruleNote()) == null ? rule.ruleNote() : clean(d.ruleNote());
-        results.recognize(key.id(), rule, credits, note, pending);
+        mapper.recognize(key.id(), rule, credits, note, pending);
     }
 
     @Transactional
     public void sendBack(long admin, long id, String reason) {
         var key = lockResult(id, Status.SUBMITTED);
-        results.sendBack(id, reason);
+        mapper.sendBack(id, reason);
         audit.record(
                 admin,
                 AuditAction.RETURN_RESULT,
@@ -143,11 +191,11 @@ public class ResultService {
     @Transactional
     public void correct(long admin, long id, Correction correction) {
         var key = lockResult(id, Status.CONFIRMED);
-        var before = results.snapshot(id);
+        var before = mapper.snapshot(id);
         var g = correction.grade();
-        results.correctGrade(id, g);
+        mapper.correctGrade(id, g);
         if (correction.decision() != null) updateRecognition(key, correction.decision());
-        results.appendCorrection(id, admin, before, correction.reason());
+        mapper.appendCorrection(id, admin, before, correction.reason().strip());
         audit.record(
                 admin,
                 AuditAction.CORRECT_RESULT,
