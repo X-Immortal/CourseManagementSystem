@@ -20,7 +20,7 @@ docker compose up -d --build --wait
 
 ## 工程结构
 
-- `backend` 使用 Java 21 和 Spring Boot。身份、开课、教学变更、选退、培养方案、成绩与进度按业务模块组织；主配置自动导入可选的本机覆盖文件 `backend/src/main/resources/application-local.yml`（已忽略并在打包及镜像构建时排除）。
+- `backend` 使用 Java 21 和 Spring Boot。身份、开课、教学变更、选退、培养方案、成绩与进度按业务模块组织；主配置自动导入可选的本机覆盖文件 `backend/src/main/resources/application-local.yml`（可参考同目录 `application-local.example.yml`，实际文件已忽略并在打包及镜像构建时排除）。
 - `frontend/apps` 的三个 Vue 应用按角色独立构建，容器内仅负责静态资源托管与路由回退，`deploy/nginx/` 提供入口反向代理。`frontend/packages/shared` 提供登录、学期上下文及跨端共用的教学和培养组件。
 - `deploy/postgres/schema/` 和 `deploy/postgres/demo/` 分别保存 PostgreSQL 建表脚本和演示样例数据。`deploy/dev/` 提供仅含 PostgreSQL 与 Redis 的本机开发中间件编排，`deploy/test/` 提供独立端口与数据卷的容器化测试/验收编排。Redis 保存各角色的刷新凭证。
 - [工作约定](AGENTS.md)说明文档权威来源与工程边界，[需求规格](docs/srs.md)说明业务行为和验收场景，[系统架构](docs/architecture.md)说明模块写入职责、数据关系与并发边界。[OpenAPI 契约](docs/openapi.yaml)来自运行中的后端，也可使用[交互式接口文档](http://localhost:8170/api/swagger-ui/index.html)。

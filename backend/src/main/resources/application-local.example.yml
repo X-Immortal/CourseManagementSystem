@@ -1,0 +1,15 @@
+# 可选本机覆盖模板：需要本机自定义配置时复制为同目录 application-local.yml（已忽略）。
+# 默认配置可直接连接开发中间件；实际文件及本模板均不打入 JAR 或容器镜像。
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:55432/courses
+    username: course
+    password: course-local
+  data:
+    redis:
+      host: localhost
+      port: 56379
+app:
+  security:
+    jwt:
+      private-key: "" # 留空时启动自动生成临时 RSA 密钥；如需跨重启固定签名密钥可填写 PEM 私钥
