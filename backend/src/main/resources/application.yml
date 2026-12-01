@@ -3,6 +3,8 @@ server:
   servlet:
     context-path: /api
 spring:
+  config:
+    import: optional:classpath:application-local.yml
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:55432/courses}
     username: ${DB_USER:course}
