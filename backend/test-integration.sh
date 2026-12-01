@@ -59,4 +59,4 @@ export CMS_TEST_DB_PORT="${postgres_binding##*:}"
 export CMS_TEST_REDIS_PORT="${redis_binding##*:}"
 printf 'Initialized temporary PostgreSQL %s on %s and Redis on %s\n' \
     "$CMS_TEST_DB_NAME" "$postgres_binding" "$redis_binding"
-mvn -B -ntp -f "$backend_dir/pom.xml" -Pintegration "$@" verify
+mvn -B -ntp -f "$backend_dir/pom.xml" "$@" verify
