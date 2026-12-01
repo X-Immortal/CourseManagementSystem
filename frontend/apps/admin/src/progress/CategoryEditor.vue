@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton, ElCheckbox, ElInput, ElInputNumber, ElOption, ElSelect } from 'element-plus';
 import type { NewCategory, Options } from '@cms/shared/progress';
 import { emptyCategory } from './planEditor';
 const props = defineProps<{ catalog: Options['courses'] }>();
@@ -19,37 +20,64 @@ function addCourse() {
   <fieldset>
     <legend>{{ model.name || '新类别' }}</legend>
     <div class="fields">
-      <label>类别名称<input v-model="model.name" required /></label>
-      <label
-        >最低学分<input v-model.number="model.minCredits" type="number" min="0" step=".01" required
-      /></label>
-      <label
-        >最低门数<input v-model.number="model.minCourses" type="number" min="0" step="1" required
-      /></label>
-      <label>备注<input v-model="model.notes" /></label>
+      <div class="field"><span>类别名称</span><el-input v-model="model.name" required /></div>
+      <div class="field">
+        <span>最低学分</span>
+        <el-input-number
+          v-model="model.minCredits"
+          :min="0"
+          :precision="2"
+          :controls="false"
+          style="width: 110px"
+        />
+      </div>
+      <div class="field">
+        <span>最低门数</span>
+        <el-input-number
+          v-model="model.minCourses"
+          :min="0"
+          :step="1"
+          :precision="0"
+          :controls="false"
+          style="width: 110px"
+        />
+      </div>
+      <div class="field"><span>备注</span><el-input v-model="model.notes" /></div>
     </div>
     <div v-for="(c, i) in model.courses" :key="i" class="pool-row">
-      <label
-        >课程<select
+      <div class="field">
+        <span>课程</span>
+        <el-select
           v-model="c.courseId"
+          style="width: 240px"
           @change="c.credits = catalog.find((x) => x.id === c.courseId)?.credits ?? 0"
         >
-          <option v-for="item in catalog" :key="item.id" :value="item.id">
-            {{ item.code }} · {{ item.name }}
-          </option>
-        </select></label
-      >
-      <label
-        >认定学分<input v-model.number="c.credits" type="number" min="0" step=".01" required
-      /></label>
-      <label>认定依据<input v-model="c.ruleNote" required /></label>
-      <label><input v-model="c.required" type="checkbox" />必选</label>
-      <button type="button" @click="model.courses.splice(i, 1)">移出课程池</button>
+          <el-option
+            v-for="item in catalog"
+            :key="item.id"
+            :value="item.id"
+            :label="`${item.code} · ${item.name}`"
+          />
+        </el-select>
+      </div>
+      <div class="field">
+        <span>认定学分</span>
+        <el-input-number
+          v-model="c.credits"
+          :min="0"
+          :precision="2"
+          :controls="false"
+          style="width: 100px"
+        />
+      </div>
+      <div class="field"><span>认定依据</span><el-input v-model="c.ruleNote" required /></div>
+      <el-checkbox v-model="c.required">必选</el-checkbox>
+      <el-button size="small" @click="model.courses.splice(i, 1)">移出课程池</el-button>
     </div>
     <div class="tools">
-      <button type="button" @click="addCourse">添加课程</button
-      ><button type="button" @click="model.children.push(emptyCategory())">添加子类别</button
-      ><button type="button" @click="$emit('remove')">移除类别</button>
+      <el-button size="small" @click="addCourse">添加课程</el-button
+      ><el-button size="small" @click="model.children.push(emptyCategory())">添加子类别</el-button
+      ><el-button size="small" type="danger" plain @click="$emit('remove')">移除类别</el-button>
     </div>
     <CategoryEditor
       v-for="(_, i) in model.children"
@@ -78,33 +106,8 @@ fieldset {
 .tools {
   margin-top: 12px;
 }
-label {
+.field {
   display: grid;
   gap: 3px;
-}
-label:has(input[type='checkbox']) {
-  display: flex;
-  align-items: center;
-}
-input,
-select,
-button {
-  font: inherit;
-}
-input:not([type='checkbox']),
-select {
-  max-width: 220px;
-  padding: 5px;
-  border: 1px solid var(--cms-border-color);
-}
-input[type='number'] {
-  width: 80px;
-}
-button {
-  background: white;
-  color: var(--cms-primary);
-  border: 1px solid var(--cms-border-color);
-  padding: 5px 8px;
-  cursor: pointer;
 }
 </style>

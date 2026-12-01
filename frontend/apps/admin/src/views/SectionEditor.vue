@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { ElButton, ElDialog } from 'element-plus';
+import {
+  ElButton,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElDialog,
+  ElInput,
+  ElInputNumber,
+  ElOption,
+  ElSelect,
+} from 'element-plus';
 import { onMounted, reactive, ref } from 'vue';
 import { apiErrorMessage, usePortal } from '@cms/shared';
 import {
@@ -12,8 +21,8 @@ import {
   type Meeting,
   type TimeKind,
   type Section,
-} from '../../../../packages/shared/src/teaching/catalog';
-import { useTeachingAction } from '../../../../packages/shared/src/teaching/useTeaching';
+} from '@cms/shared/teaching/catalog';
+import { useTeachingAction } from '@cms/shared/teaching/useTeaching';
 
 const props = defineProps<{ section: Section | null; termId: number; weekCount: number }>();
 const emit = defineEmits<{ saved: []; close: [] }>();
@@ -113,48 +122,78 @@ function save() {
     <form v-if="loaded" @submit.prevent="save">
       <div class="teaching-form">
         <template v-if="!rulesOnly">
-          <label
-            >课程<select v-model="form.courseId" required>
-              <option :value="0" disabled>请选择课程</option>
-              <option v-for="c in courses" :key="c.id" :value="c.id">
-                {{ c.code }} · {{ c.name }}
-              </option>
-            </select></label
-          >
-          <label
-            >教师<select v-model="form.teacherId" required>
-              <option :value="0" disabled>请选择教师</option>
-              <option v-for="t in teachers" :key="t.id" :value="t.id">{{ t.name }}</option>
-            </select></label
-          >
-          <label>教学班号<input v-model.trim="form.classCode" required /></label
-          ><label>校区<input v-model.trim="form.campus" required /></label>
+          <div class="teaching-field">
+            <span>课程</span>
+            <el-select
+              :model-value="form.courseId || undefined"
+              placeholder="请选择课程"
+              style="width: 100%"
+              @update:model-value="(val: number) => (form.courseId = val)"
+            >
+              <el-option
+                v-for="c in courses"
+                :key="c.id"
+                :value="c.id"
+                :label="`${c.code} · ${c.name}`"
+              />
+            </el-select>
+          </div>
+          <div class="teaching-field">
+            <span>教师</span>
+            <el-select
+              :model-value="form.teacherId || undefined"
+              placeholder="请选择教师"
+              style="width: 100%"
+              @update:model-value="(val: number) => (form.teacherId = val)"
+            >
+              <el-option v-for="t in teachers" :key="t.id" :value="t.id" :label="t.name" />
+            </el-select>
+          </div>
+          <div class="teaching-field">
+            <span>教学班号</span><el-input v-model.trim="form.classCode" required />
+          </div>
+          <div class="teaching-field">
+            <span>校区</span><el-input v-model.trim="form.campus" required />
+          </div>
         </template>
-        <label
-          >容量<input
-            v-model.number="form.capacity"
-            type="number"
+        <div class="teaching-field">
+          <span>容量</span>
+          <el-input-number
+            v-model="form.capacity"
             :min="Math.max(1, section?.enrolled ?? 0)"
-            required
-        /></label>
-        <label>限选专业<input v-model.trim="form.requiredMajor" placeholder="不限专业" /></label>
-        <label
-          >限选入学年级<input
+            style="width: 100%"
+          />
+        </div>
+        <div class="teaching-field">
+          <span>限选专业</span><el-input v-model.trim="form.requiredMajor" placeholder="不限专业" />
+        </div>
+        <div class="teaching-field">
+          <span>限选入学年级</span>
+          <el-input
             v-model="form.requiredYear"
             type="number"
             min="1900"
             max="2200"
             placeholder="不限年级"
-        /></label>
-        <label>逐班补选截止<input v-model="form.addDeadline" type="datetime-local" /></label>
-        <label>逐班退选截止<input v-model="form.dropDeadline" type="datetime-local" /></label>
-        <label v-if="!rulesOnly"
-          >时间类型<select v-model="form.timeKind">
-            <option v-for="(name, value) in timeText" :key="value" :value="value">
-              {{ name }}
-            </option>
-          </select></label
-        >
+          />
+        </div>
+        <div class="teaching-field">
+          <span>逐班补选截止</span><el-input v-model="form.addDeadline" type="datetime-local" />
+        </div>
+        <div class="teaching-field">
+          <span>逐班退选截止</span><el-input v-model="form.dropDeadline" type="datetime-local" />
+        </div>
+        <div v-if="!rulesOnly" class="teaching-field">
+          <span>时间类型</span>
+          <el-select v-model="form.timeKind" style="width: 100%">
+            <el-option
+              v-for="(name, value) in timeText"
+              :key="value"
+              :value="value"
+              :label="name"
+            />
+          </el-select>
+        </div>
       </div>
       <section v-if="!rulesOnly && form.timeKind === 'FIXED'" class="teaching-stack">
         <div class="teaching-head">
@@ -163,23 +202,28 @@ function save() {
         </div>
         <div v-for="(m, i) in meetings" :key="i" class="teaching-card">
           <div class="teaching-form">
-            <label
-              >星期<select v-model="m.weekday">
-                <option v-for="d in 7" :key="d" :value="d">{{ weekday(d) }}</option>
-              </select></label
-            >
-            <label
-              >起始节<input v-model.number="m.firstPeriod" type="number" min="1" max="12" required
-            /></label>
-            <label
-              >结束节<input
-                v-model.number="m.lastPeriod"
-                type="number"
+            <div class="teaching-field">
+              <span>星期</span>
+              <el-select v-model="m.weekday" style="width: 100%">
+                <el-option v-for="d in 7" :key="d" :value="d" :label="weekday(d)" />
+              </el-select>
+            </div>
+            <div class="teaching-field">
+              <span>起始节</span>
+              <el-input-number v-model="m.firstPeriod" :min="1" :max="12" style="width: 100%" />
+            </div>
+            <div class="teaching-field">
+              <span>结束节</span>
+              <el-input-number
+                v-model="m.lastPeriod"
                 :min="m.firstPeriod"
-                max="12"
-                required
-            /></label>
-            <label>教室<input v-model.trim="m.room" required /></label>
+                :max="12"
+                style="width: 100%"
+              />
+            </div>
+            <div class="teaching-field">
+              <span>教室</span><el-input v-model.trim="m.room" required />
+            </div>
           </div>
           <div class="teaching-head">
             <strong>上课周次</strong>
@@ -192,15 +236,17 @@ function save() {
               ><el-button link type="danger" @click="meetings.splice(i, 1)">移除课时</el-button>
             </div>
           </div>
-          <div class="teaching-weeks">
-            <label v-for="w in allWeeks" :key="w"
-              ><input v-model="m.weeks" type="checkbox" :value="w" />{{ w }}</label
-            >
-          </div>
+          <el-checkbox-group v-model="m.weeks" class="teaching-weeks">
+            <el-checkbox v-for="w in allWeeks" :key="w" :value="w">{{ w }}</el-checkbox>
+          </el-checkbox-group>
         </div>
       </section>
       <p>
-        <el-button type="primary" native-type="submit" :loading="busy"
+        <el-button
+          type="primary"
+          native-type="submit"
+          :loading="busy"
+          :disabled="!rulesOnly && (!form.courseId || !form.teacherId)"
           >保存{{ rulesOnly ? '规则' : '草稿' }}</el-button
         >
       </p>

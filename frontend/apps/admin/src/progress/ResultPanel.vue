@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { ElButton, ElDialog, ElInputNumber, ElTable, ElTableColumn } from 'element-plus';
+import {
+  ElButton,
+  ElCheckbox,
+  ElDialog,
+  ElInput,
+  ElInputNumber,
+  ElOption,
+  ElSelect,
+  ElTable,
+  ElTableColumn,
+} from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { usePortal } from '@cms/shared';
 import {
@@ -97,14 +107,17 @@ async function save() {
 <template>
   <section>
     <div class="toolbar">
-      <label>学生或课程 <input v-model="needle" placeholder="姓名、课名或课号" /></label>
-      <label
-        >状态
-        <select v-model="filter">
-          <option value="">全部状态</option>
-          <option v-for="(label, key) in statusLabels" :key="key" :value="key">{{ label }}</option>
-        </select></label
-      >
+      <div class="field">
+        <span>学生或课程</span>
+        <el-input v-model="needle" clearable placeholder="姓名、课名或课号" style="width: 220px" />
+      </div>
+      <div class="field">
+        <span>状态</span>
+        <el-select v-model="filter" aria-label="状态" style="width: 150px">
+          <el-option value="" label="全部状态" />
+          <el-option v-for="(label, key) in statusLabels" :key="key" :value="key" :label="label" />
+        </el-select>
+      </div>
       <el-button type="primary" :disabled="!termId" @click="open('register')">直接登记</el-button>
     </div>
     <p v-if="message" role="status">{{ message }}</p>
@@ -169,22 +182,28 @@ async function save() {
           · {{ gradeText(selected.score, selected.gradeLabel, selected.passed) }}
         </p>
         <div v-if="form === 'register'" class="fields">
-          <label
-            >学生<select v-model="student" required>
-              <option :value="null" disabled>选择学生</option>
-              <option v-for="s in props.options.students" :key="s.id" :value="s.id">
-                {{ s.username }} · {{ s.displayName }}
-              </option>
-            </select></label
-          >
-          <label
-            >课程<select v-model="course" required>
-              <option :value="null" disabled>选择课程</option>
-              <option v-for="c in props.options.courses" :key="c.id" :value="c.id">
-                {{ c.code }} · {{ c.name }}
-              </option>
-            </select></label
-          >
+          <div class="field">
+            <span>学生</span>
+            <el-select v-model="student" placeholder="选择学生" style="width: 240px">
+              <el-option
+                v-for="s in props.options.students"
+                :key="s.id"
+                :value="s.id"
+                :label="`${s.username} · ${s.displayName}`"
+              />
+            </el-select>
+          </div>
+          <div class="field">
+            <span>课程</span>
+            <el-select v-model="course" placeholder="选择课程" style="width: 240px">
+              <el-option
+                v-for="c in props.options.courses"
+                :key="c.id"
+                :value="c.id"
+                :label="`${c.code} · ${c.name}`"
+              />
+            </el-select>
+          </div>
         </div>
         <GradeEditor v-if="form === 'register' || form === 'correct'" v-model="grade" />
         <template v-if="form !== 'return'">
@@ -195,30 +214,39 @@ async function save() {
                 : '确认时按学生当前适用版本和课程池规则认定。未配置归属的课程进入待认定。'
             }}
           </p>
-          <label
-            ><input v-model="adjust" type="checkbox" />按当前方案重新核定学分或标记待认定</label
-          >
+          <el-checkbox v-model="adjust">按当前方案重新核定学分或标记待认定</el-checkbox>
           <div v-if="adjust" class="fields">
-            <label
-              >认定学分<el-input-number
+            <div class="field">
+              <span>认定学分</span>
+              <el-input-number
                 v-model="credits"
                 :min="0"
                 :max="999.99"
                 :precision="2"
                 placeholder="按方案"
-            /></label>
-            <label>认定依据<input v-model="ruleNote" :required="credits != null" /></label
-            ><label>待认定原因<input v-model="pendingReason" placeholder="留空按方案认定" /></label>
+              />
+            </div>
+            <div class="field">
+              <span>认定依据</span>
+              <el-input v-model="ruleNote" :required="credits != null" />
+            </div>
+            <div class="field">
+              <span>待认定原因</span>
+              <el-input v-model="pendingReason" placeholder="留空按方案认定" />
+            </div>
           </div>
         </template>
-        <label v-if="form === 'return' || form === 'correct'" class="reason"
-          >{{ form === 'return' ? '退回原因' : '更正依据'
-          }}<textarea v-model="reason" required rows="3" maxlength="600" />
-        </label>
+        <div v-if="form === 'return' || form === 'correct'" class="reason">
+          <span>{{ form === 'return' ? '退回原因' : '更正依据' }}</span>
+          <el-input v-model="reason" type="textarea" :rows="3" maxlength="600" required />
+        </div>
         <p v-if="error" role="alert">{{ error }}</p>
-        <el-button type="primary" native-type="submit" :disabled="busy">{{
-          titles[form]
-        }}</el-button>
+        <el-button
+          type="primary"
+          native-type="submit"
+          :disabled="busy || (form === 'register' && (!student || !course))"
+          >{{ titles[form] }}</el-button
+        >
       </form>
     </el-dialog>
   </section>
@@ -232,22 +260,13 @@ async function save() {
   gap: 12px;
   margin: 12px 0;
 }
-.fields label,
+.field,
 .reason {
   display: grid;
   gap: 4px;
 }
 .reason {
   margin: 12px 0;
-}
-input:not([type='checkbox']),
-select,
-textarea {
-  padding: 7px;
-  font: inherit;
-  max-width: 100%;
-  border: 1px solid var(--cms-border-color);
-  border-radius: 4px;
 }
 form > .el-button {
   margin-top: 16px;

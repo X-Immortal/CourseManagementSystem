@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { ElButton, ElEmpty } from 'element-plus';
+import { ElButton, ElInput, ElTable, ElTableColumn } from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { usePortal } from '@cms/shared';
-import { catalogApi, statusText, timeText } from '../../../../packages/shared/src/teaching/catalog';
-import { useTeachingQuery } from '../../../../packages/shared/src/teaching/useTeaching';
-import '../../../../packages/shared/src/teaching/TeachingPanel.css';
+import {
+  catalogApi,
+  statusText,
+  timeText,
+  type Status,
+  type TimeKind,
+} from '@cms/shared/teaching/catalog';
+import { useTeachingQuery } from '@cms/shared/teaching/useTeaching';
+import '@cms/shared/teaching/panel.css';
 import TeacherSection from './TeacherSection.vue';
 const { api, termId } = usePortal();
 const catalog = catalogApi(api);
@@ -31,42 +37,43 @@ watch(termId, () => {
   <section class="teaching-panel">
     <div class="teaching-head"><h2>我的教学班</h2></div>
     <div class="teaching-card teaching-stack">
-      <label class="teaching-field"
-        >查找教学班<input v-model="query" placeholder="课号、课程名称、班号或校区"
-      /></label>
+      <div class="teaching-field">
+        <span>查找教学班</span>
+        <el-input v-model="query" clearable placeholder="课号、课程名称、班号或校区" />
+      </div>
       <div v-if="error" class="teaching-error" role="alert">
         {{ error }} <el-button @click="reload">重试</el-button>
       </div>
-      <div v-loading="loading" class="teaching-scroll">
-        <table class="teaching-table">
-          <thead>
-            <tr>
-              <th>教学班</th>
-              <th>校区</th>
-              <th>时间类型</th>
-              <th>在册人数</th>
-              <th>状态</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="s in rows" :key="s.id">
-              <td>
-                <strong>{{ s.name }}</strong>
-                <div class="teaching-caption">{{ s.code }} · {{ s.classCode }} 班</div>
-              </td>
-              <td>{{ s.campus }}</td>
-              <td>{{ timeText[s.timeKind] }}</td>
-              <td>{{ s.enrolled }} / {{ s.capacity }}</td>
-              <td>{{ statusText[s.status] }}</td>
-              <td>
-                <el-button link type="primary" @click="selected = s.id">教学内容与名单</el-button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <el-empty v-if="!loading && !rows.length && !error" description="当前条件下没有任课教学班" />
+      <el-table
+        v-else
+        v-loading="loading"
+        :data="rows"
+        empty-text="当前条件下没有任课教学班"
+        row-key="id"
+      >
+        <el-table-column label="教学班" min-width="180">
+          <template #default="{ row }">
+            <strong>{{ row.name }}</strong>
+            <div class="teaching-caption">{{ row.code }} · {{ row.classCode }} 班</div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="campus" label="校区" min-width="110" />
+        <el-table-column label="时间类型" min-width="110">
+          <template #default="{ row }">{{ timeText[row.timeKind as TimeKind] }}</template>
+        </el-table-column>
+        <el-table-column label="在册人数" min-width="110">
+          <template #default="{ row }">{{ row.enrolled }} / {{ row.capacity }}</template>
+        </el-table-column>
+        <el-table-column label="状态" min-width="90">
+          <template #default="{ row }">{{ statusText[row.status as Status] }}</template>
+        </el-table-column>
+        <!-- @vue-generic {import('@cms/shared/teaching/catalog').Section} -->
+        <el-table-column label="操作" min-width="140">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="selected = row.id">教学内容与名单</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
     </div>
     <TeacherSection
       v-if="selected"

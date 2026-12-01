@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { ElButton, ElDialog, ElTable, ElTableColumn } from 'element-plus';
+import {
+  ElButton,
+  ElDialog,
+  ElInput,
+  ElOption,
+  ElSelect,
+  ElTable,
+  ElTableColumn,
+} from 'element-plus';
 import { GradeEditor, gradeText, statusLabels } from '@cms/shared/progress';
 import { useGradeRoster } from '../progress/useGradeRoster';
 const {
@@ -29,15 +37,21 @@ const {
     </p>
     <template v-if="sections.data.value?.length">
       <div class="toolbar">
-        <label
-          >教学班
-          <select v-model="selected">
-            <option v-for="s in sections.data.value" :key="s.id" :value="s.id">
-              {{ s.code }} · {{ s.name }} · {{ s.classCode }} 班
-            </option>
-          </select></label
-        >
-        <label>筛选名单 <input v-model="keyword" placeholder="姓名或学号" /></label>
+        <div class="field">
+          <span>教学班</span>
+          <el-select v-model="selected" aria-label="教学班" style="width: 280px">
+            <el-option
+              v-for="s in sections.data.value"
+              :key="s.id"
+              :value="s.id"
+              :label="`${s.code} · ${s.name} · ${s.classCode} 班`"
+            />
+          </el-select>
+        </div>
+        <div class="field">
+          <span>筛选名单</span>
+          <el-input v-model="keyword" clearable placeholder="姓名或学号" style="width: 220px" />
+        </div>
       </div>
       <p v-if="message" role="status">{{ message }}</p>
       <p v-if="roster.loading.value">正在读取名单…</p>
@@ -100,15 +114,11 @@ const {
   display: flex;
   gap: 20px;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: end;
   margin: 18px 0;
 }
-.toolbar input,
-.toolbar select {
-  font: inherit;
-  padding: 8px;
-  border: 1px solid var(--cms-border-color);
-  border-radius: 4px;
-  max-width: 100%;
+.field {
+  display: grid;
+  gap: 4px;
 }
 </style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElAlert, ElButton, ElTabPane, ElTabs, ElTag } from 'element-plus';
+import { ElAlert, ElButton, ElOption, ElSelect, ElTabPane, ElTabs, ElTag } from 'element-plus';
 import { useStudentProgress } from '../progress/useStudentProgress';
 import { gradeText, recognitionLabels, ResultHistory } from '@cms/shared/progress';
 const {
@@ -58,7 +58,9 @@ function search(categoryId: number, courseId?: number) {
         </div>
         <div>
           <span>待认定</span><strong>{{ data.pendingRecognition }} <small>门</small></strong
-          ><button
+          ><el-button
+            link
+            type="primary"
             @click="
               tab = 'results';
               recordFilter = 'pending';
@@ -66,7 +68,7 @@ function search(categoryId: number, courseId?: number) {
             "
           >
             查看修读记录
-          </button>
+          </el-button>
         </div>
       </div>
       <el-tabs v-model="tab">
@@ -108,7 +110,7 @@ function search(categoryId: number, courseId?: number) {
               :to="search(c.id)"
               >查找本类别教学班</router-link
             >
-            <button @click="drill(c.id)">查看确认记录</button>
+            <el-button link type="primary" @click="drill(c.id)">查看确认记录</el-button>
           </details>
         </el-tab-pane>
         <el-tab-pane name="current" label="本学期在修">
@@ -123,20 +125,27 @@ function search(categoryId: number, courseId?: number) {
         </el-tab-pane>
         <el-tab-pane name="results" label="已确认修读记录">
           <div class="filters">
-            <label
-              >类别
-              <select v-model="selectedCategory">
-                <option :value="null">全部类别</option>
-                <option v-for="c in data.categories" :key="c.id" :value="c.id">{{ c.path }}</option>
-              </select></label
-            >
-            <label
-              >认定情况
-              <select v-model="recordFilter">
-                <option value="all">全部记录</option>
-                <option value="pending">待认定</option>
-              </select></label
-            >
+            <div class="filter-field">
+              <span>类别</span>
+              <el-select
+                :model-value="selectedCategory ?? ''"
+                aria-label="类别"
+                style="width: 220px"
+                @update:model-value="
+                  (val) => (selectedCategory = typeof val === 'number' ? val : null)
+                "
+              >
+                <el-option value="" label="全部类别" />
+                <el-option v-for="c in data.categories" :key="c.id" :value="c.id" :label="c.path" />
+              </el-select>
+            </div>
+            <div class="filter-field">
+              <span>认定情况</span>
+              <el-select v-model="recordFilter" aria-label="认定情况" style="width: 140px">
+                <el-option value="all" label="全部记录" />
+                <el-option value="pending" label="待认定" />
+              </el-select>
+            </div>
           </div>
           <p v-if="!records.length">截至所选学期，当前条件下暂无确认记录。</p>
           <article v-for="r in records" :key="r.id">
@@ -154,9 +163,9 @@ function search(categoryId: number, courseId?: number) {
               {{ r.ruleNote }} {{ r.pendingReason }} · {{ r.confirmedName }} 确认于
               {{ new Date(r.confirmedAt).toLocaleString() }}
             </p>
-            <button @click="historyId = historyId === r.id ? null : r.id">
+            <el-button link type="primary" @click="historyId = historyId === r.id ? null : r.id">
               {{ historyId === r.id ? '收起更正记录' : '查看更正记录' }}
-            </button>
+            </el-button>
             <ResultHistory v-if="historyId === r.id" :id="r.id" role="student" />
           </article>
         </el-tab-pane>
@@ -176,6 +185,11 @@ function search(categoryId: number, courseId?: number) {
   gap: 18px;
   flex-wrap: wrap;
 }
+.filter-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .plan-title {
   align-items: center;
   justify-content: space-between;
@@ -190,7 +204,7 @@ function search(categoryId: number, courseId?: number) {
 .totals {
   gap: 0;
   margin: 22px 0;
-  background: white;
+  background: var(--cms-bg-surface);
   border: 1px solid var(--cms-border-color);
   border-radius: 6px;
 }
@@ -210,30 +224,17 @@ function search(categoryId: number, courseId?: number) {
 }
 .category,
 article {
-  background: white;
+  background: var(--cms-bg-surface);
   border-bottom: 1px solid var(--cms-border-color);
   padding: 14px 18px;
 }
-summary,
-button,
-select {
+summary {
   cursor: pointer;
 }
 .category summary::marker {
   color: var(--cms-primary);
 }
-a,
-button {
+a {
   color: var(--cms-primary);
-}
-button {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  font: inherit;
-  text-decoration: underline;
-}
-.filters select {
-  padding: 6px;
 }
 </style>

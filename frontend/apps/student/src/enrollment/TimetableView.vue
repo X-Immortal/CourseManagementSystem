@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ElButton } from 'element-plus';
 import { computed } from 'vue';
 import { useTimetable } from './useTimetable';
 import {
@@ -31,11 +32,11 @@ const credits = computed(() => official.value.reduce((sum, e) => sum + e.section
   <div class="en-work">
     <div class="en-row">
       <h1>我的课表</h1>
-      <button :disabled="loading" @click="load">刷新课表</button>
+      <el-button :disabled="loading" @click="load">刷新课表</el-button>
     </div>
     <p v-if="loading" class="en-panel" role="status">正在读取正式课表…</p>
     <div v-else-if="error" class="en-panel" role="alert">
-      {{ error }} <button @click="load">重新加载</button>
+      {{ error }} <el-button @click="load">重新加载</el-button>
     </div>
     <template v-else-if="term">
       <p class="en-muted">
@@ -79,8 +80,8 @@ const credits = computed(() => official.value.reduce((sum, e) => sum + e.section
         <article v-for="n in notices" :key="n.id" class="en-record">
           <div class="en-row">
             <h3>{{ n.name }} · {{ noticeLabel[n.kind] }}</h3>
-            <button v-if="n.unread" :disabled="marking.includes(n.id)" @click="read(n)">
-              标为已读</button
+            <el-button v-if="n.unread" :disabled="marking.includes(n.id)" @click="read(n)">
+              标为已读</el-button
             ><small v-else>已读</small>
           </div>
           <p>{{ weeksLabel(n.weeks) }} · {{ stamp(n.decidedAt) }}</p>

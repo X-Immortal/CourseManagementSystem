@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { ElButton, ElDialog, ElEmpty, ElOption, ElSelect } from 'element-plus';
+import {
+  ElButton,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElDialog,
+  ElInput,
+  ElInputNumber,
+  ElOption,
+  ElSelect,
+  ElTable,
+  ElTableColumn,
+} from 'element-plus';
 import { computed, reactive, ref, watch } from 'vue';
 import { usePortal } from '@cms/shared';
 import {
@@ -118,59 +129,62 @@ function slot(d: number | null, first: number | null, last: number | null, room:
       <div v-if="error" role="alert" class="teaching-error">
         {{ error }} <el-button @click="reload">重试</el-button>
       </div>
-      <div v-loading="loading" class="teaching-scroll">
-        <table class="teaching-table">
-          <thead>
-            <tr>
-              <th>教学班</th>
-              <th>变更与周次</th>
-              <th>原安排 → 新安排</th>
-              <th>原因</th>
-              <th>审批</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="c in rows" :key="c.id">
-              <td>
-                <strong>{{ c.courseName }}</strong>
-                <div>{{ c.classCode }} 班 · {{ c.teacher }}</div>
-              </td>
-              <td>
-                {{ changeKind[c.kind] }}
-                <div class="teaching-caption">第 {{ weekText(c.weeks) }} 周</div>
-              </td>
-              <td>
-                <div class="teaching-caption">
-                  原
-                  {{
-                    slot(
-                      c.originalWeekday,
-                      c.originalFirstPeriod,
-                      c.originalLastPeriod,
-                      c.originalRoom,
-                    )
-                  }}
-                </div>
-                <div>→ {{ slot(c.newWeekday, c.newFirstPeriod, c.newLastPeriod, c.newRoom) }}</div>
-              </td>
-              <td>
-                {{ c.reason }}
-                <div v-if="c.decisionNote" class="teaching-caption">
-                  审批说明 · {{ c.decisionNote }}
-                </div>
-              </td>
-              <td>
-                {{ changeStatus[c.status] }}
-                <div v-if="admin && c.status === 'PENDING'" class="teaching-actions">
-                  <el-button link type="primary" @click="openReview(c, true)">批准</el-button
-                  ><el-button link type="danger" @click="openReview(c, false)">驳回</el-button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <el-empty v-if="!loading && !error && !rows.length" description="没有符合条件的变更记录" />
+      <el-table
+        v-if="!error"
+        v-loading="loading"
+        :data="rows"
+        empty-text="没有符合条件的变更记录"
+        row-key="id"
+      >
+        <el-table-column label="教学班" min-width="160">
+          <template #default="{ row }">
+            <strong>{{ row.courseName }}</strong>
+            <div>{{ row.classCode }} 班 · {{ row.teacher }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="变更与周次" min-width="140">
+          <template #default="{ row }">
+            {{ changeKind[row.kind as ChangeKind] }}
+            <div class="teaching-caption">第 {{ weekText(row.weeks) }} 周</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="原安排 → 新安排" min-width="200">
+          <template #default="{ row }">
+            <div class="teaching-caption">
+              原
+              {{
+                slot(
+                  row.originalWeekday,
+                  row.originalFirstPeriod,
+                  row.originalLastPeriod,
+                  row.originalRoom,
+                )
+              }}
+            </div>
+            <div>
+              → {{ slot(row.newWeekday, row.newFirstPeriod, row.newLastPeriod, row.newRoom) }}
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="原因" min-width="180">
+          <template #default="{ row }">
+            {{ row.reason }}
+            <div v-if="row.decisionNote" class="teaching-caption">
+              审批说明 · {{ row.decisionNote }}
+            </div>
+          </template>
+        </el-table-column>
+        <!-- @vue-generic {import('./changes').ChangeItem} -->
+        <el-table-column label="审批" min-width="130">
+          <template #default="{ row }">
+            {{ changeStatus[row.status as ChangeStatus] }}
+            <div v-if="admin && row.status === 'PENDING'" class="teaching-actions">
+              <el-button link type="primary" @click="openReview(row, true)">批准</el-button
+              ><el-button link type="danger" @click="openReview(row, false)">驳回</el-button>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
     </div>
     <el-dialog
       v-model="editor"
@@ -178,62 +192,72 @@ function slot(d: number | null, first: number | null, last: number | null, room:
       :title="admin ? '直接发布教学变更' : '申请教学变更'"
     >
       <form class="teaching-stack" @submit.prevent="submit">
-        <label class="teaching-field"
-          >目标课时<select v-model="selection" required>
-            <option :value="null" disabled>选择教学班与课时</option>
-            <option v-for="(m, i) in data?.lessons" :key="i" :value="i">
-              {{ m.courseName }} {{ m.classCode }} 班 · {{ m.teacher }} · {{ m.campus }} ·
-              {{ meetingText(m) }}
-            </option>
-          </select></label
-        >
+        <div class="teaching-field">
+          <span>目标课时</span>
+          <el-select v-model="selection" placeholder="选择教学班与课时" style="width: 100%">
+            <el-option
+              v-for="(m, i) in data?.lessons"
+              :key="i"
+              :value="i"
+              :label="`${m.courseName} ${m.classCode} 班 · ${m.teacher} · ${m.campus} · ${meetingText(m)}`"
+            />
+          </el-select>
+        </div>
         <template v-if="lesson"
           ><div>原安排 · {{ meetingText(lesson) }} · 有效名单 {{ lesson.students }} 人</div>
           <fieldset>
             <legend>受影响周次</legend>
-            <div class="teaching-weeks">
-              <label v-for="w in lesson.weeks" :key="w"
-                ><input v-model="form.weeks" type="checkbox" :value="w" />第 {{ w }} 周</label
-              >
-            </div>
+            <el-checkbox-group v-model="form.weeks" class="teaching-weeks">
+              <el-checkbox v-for="w in lesson.weeks" :key="w" :value="w">第 {{ w }} 周</el-checkbox>
+            </el-checkbox-group>
           </fieldset>
           <div class="teaching-form">
-            <label
-              >变更类型<select v-model="form.kind">
-                <option v-for="(label, kind) in changeKind" :key="kind" :value="kind">
-                  {{ label }}
-                </option>
-              </select></label
-            >
+            <div class="teaching-field">
+              <span>变更类型</span>
+              <el-select v-model="form.kind" style="width: 100%">
+                <el-option
+                  v-for="(label, kind) in changeKind"
+                  :key="kind"
+                  :value="kind"
+                  :label="label"
+                />
+              </el-select>
+            </div>
             <template v-if="form.kind === 'MOVE'"
-              ><label
-                >调入星期<select v-model="form.weekday">
-                  <option v-for="d in 7" :key="d" :value="d">{{ weekday(d) }}</option>
-                </select></label
-              >
-              <label
-                >调入起始节<input
-                  v-model.number="form.firstPeriod"
-                  type="number"
-                  min="1"
-                  max="12"
-                  required
-              /></label>
-              <label
-                >调入结束节<input
-                  v-model.number="form.lastPeriod"
-                  type="number"
+              ><div class="teaching-field">
+                <span>调入星期</span>
+                <el-select v-model="form.weekday" style="width: 100%">
+                  <el-option v-for="d in 7" :key="d" :value="d" :label="weekday(d)" />
+                </el-select>
+              </div>
+              <div class="teaching-field">
+                <span>调入起始节</span>
+                <el-input-number
+                  v-model="form.firstPeriod"
+                  :min="1"
+                  :max="12"
+                  style="width: 100%"
+                />
+              </div>
+              <div class="teaching-field">
+                <span>调入结束节</span>
+                <el-input-number
+                  v-model="form.lastPeriod"
                   :min="form.firstPeriod"
-                  max="12"
-                  required /></label
-            ></template>
-            <label v-if="form.kind !== 'CANCEL'"
-              >新教室<input v-model.trim="form.room" required
-            /></label>
+                  :max="12"
+                  style="width: 100%"
+                />
+              </div>
+            </template>
+            <div v-if="form.kind !== 'CANCEL'" class="teaching-field">
+              <span>新教室</span>
+              <el-input v-model.trim="form.room" required />
+            </div>
           </div>
-          <label class="teaching-field"
-            >变更原因<textarea v-model.trim="form.reason" required />
-          </label>
+          <div class="teaching-field">
+            <span>变更原因</span>
+            <el-input v-model.trim="form.reason" type="textarea" :rows="3" required />
+          </div>
         </template>
         <div v-if="failure" class="teaching-error" role="alert">{{ failure }}</div>
         <div>
@@ -241,7 +265,12 @@ function slot(d: number | null, first: number | null, last: number | null, room:
             type="primary"
             native-type="submit"
             :loading="busy"
-            :disabled="!lesson || !form.weeks.length"
+            :disabled="
+              !lesson ||
+              !form.weeks.length ||
+              !form.reason.trim() ||
+              (form.kind !== 'CANCEL' && !form.room.trim())
+            "
             >{{ admin ? '确认发布' : '提交申请' }}</el-button
           >
         </div>
@@ -270,15 +299,19 @@ function slot(d: number | null, first: number | null, last: number | null, room:
           →
           {{ slot(review.newWeekday, review.newFirstPeriod, review.newLastPeriod, review.newRoom) }}
         </div>
-        <label class="teaching-field"
-          >{{ approve ? '审批说明（选填）' : '驳回原因'
-          }}<textarea v-model.trim="note" :required="!approve" />
-        </label>
+        <div class="teaching-field">
+          <span>{{ approve ? '审批说明（选填）' : '驳回原因' }}</span>
+          <el-input v-model.trim="note" type="textarea" :rows="3" :required="!approve" />
+        </div>
         <div v-if="failure" role="alert" class="teaching-error">{{ failure }}</div>
         <div>
-          <el-button :type="approve ? 'primary' : 'danger'" native-type="submit" :loading="busy">{{
-            approve ? '批准并发布' : '确认驳回'
-          }}</el-button>
+          <el-button
+            :type="approve ? 'primary' : 'danger'"
+            native-type="submit"
+            :loading="busy"
+            :disabled="!approve && !note.trim()"
+            >{{ approve ? '批准并发布' : '确认驳回' }}</el-button
+          >
         </div>
       </form>
     </el-dialog>

@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { ElDialog, ElPagination } from 'element-plus';
+import {
+  ElButton,
+  ElCheckbox,
+  ElDialog,
+  ElInput,
+  ElOption,
+  ElPagination,
+  ElSelect,
+} from 'element-plus';
 import { computed } from 'vue';
 import { useEnrollment } from './useEnrollment';
 import { days, reasonLabel, scheduleOf, sourceLabel, type Entry, type Search } from './types';
@@ -86,9 +94,9 @@ const confirmVisible = computed({
     <div v-if="pending && !working" class="en-banner" role="alert">
       <strong>待核对 · {{ pending.name }}</strong>
       <span>{{ pending.active ? '补选' : '退选' }}提交结果待核对</span
-      ><button :disabled="checking" @click="reconcile">
+      ><el-button :disabled="checking" @click="reconcile">
         {{ checking ? '核对中…' : '核对正式结果' }}
-      </button>
+      </el-button>
     </div>
     <div v-if="actionError" class="en-error" role="alert">
       {{ actionError }}
@@ -101,38 +109,33 @@ const confirmVisible = computed({
     <p v-if="notice" class="en-success" role="status">{{ notice }}</p>
     <form class="en-panel search-form" @submit.prevent="apply()">
       <div class="en-query">
-        <label
-          >查找教学班<input
+        <div class="en-query-field">
+          <span>查找教学班</span>
+          <el-input
             v-model="filters.keyword"
             type="search"
+            aria-label="查找教学班"
             placeholder="输入课程号或课程名称"
-        /></label>
-        <button class="primary" type="submit">查询</button
-        ><button type="button" @click="apply(true)">清除条件</button>
+          />
+        </div>
+        <el-button type="primary" native-type="submit">查询</el-button>
+        <el-button @click="apply(true)">清除条件</el-button>
       </div>
       <div class="en-options">
-        <label
-          ><input v-model="filters.hideFull" type="checkbox" @change="apply()" />隐藏已满</label
-        >
-        <label
-          ><input
-            v-model="filters.hideConflict"
-            type="checkbox"
-            @change="apply()"
-          />隐藏确定冲突</label
-        >
+        <el-checkbox v-model="filters.hideFull" @change="apply()">隐藏已满</el-checkbox>
+        <el-checkbox v-model="filters.hideConflict" @change="apply()">隐藏确定冲突</el-checkbox>
         <span v-if="filters.courseId"
           >已限定培养方案中的课程
-          <button
-            class="link"
-            type="button"
+          <el-button
+            link
+            type="primary"
             @click="
               filters.courseId = '';
               apply();
             "
           >
             移除
-          </button></span
+          </el-button></span
         >
       </div>
       <details class="en-advanced">
@@ -141,51 +144,57 @@ const confirmVisible = computed({
           ><span v-if="gapName"> · {{ gapName }}</span>
         </summary>
         <div class="en-fields">
-          <label v-for="field in more" :key="field.key"
-            >{{ field.label
-            }}<input v-model="filters[field.key]" :placeholder="'全部' + field.label"
-          /></label>
-          <label
-            >培养缺口<select v-model="filters.categoryId">
-              <option value="">全部类别</option>
-              <option v-for="gap in gaps" :key="gap.id" :value="String(gap.id)">
-                {{ gap.name }}
-              </option>
-            </select></label
-          >
-          <label
-            >星期<select v-model="filters.weekday">
-              <option value="">全部星期</option>
-              <option v-for="(d, i) in days" :key="d" :value="String(i + 1)">{{ d }}</option>
-            </select></label
-          >
-          <label
-            >节次<select v-model="filters.period">
-              <option value="">全部节次</option>
-              <option v-for="p in 12" :key="p" :value="String(p)">第 {{ p }} 节</option>
-            </select></label
-          >
+          <div v-for="field in more" :key="field.key" class="en-field">
+            <span>{{ field.label }}</span>
+            <el-input v-model="filters[field.key]" :placeholder="'全部' + field.label" />
+          </div>
+          <div class="en-field">
+            <span>培养缺口</span>
+            <el-select v-model="filters.categoryId" aria-label="培养缺口">
+              <el-option value="" label="全部类别" />
+              <el-option
+                v-for="gap in gaps"
+                :key="gap.id"
+                :value="String(gap.id)"
+                :label="gap.name"
+              />
+            </el-select>
+          </div>
+          <div class="en-field">
+            <span>星期</span>
+            <el-select v-model="filters.weekday" aria-label="星期">
+              <el-option value="" label="全部星期" />
+              <el-option v-for="(d, i) in days" :key="d" :value="String(i + 1)" :label="d" />
+            </el-select>
+          </div>
+          <div class="en-field">
+            <span>节次</span>
+            <el-select v-model="filters.period" aria-label="节次">
+              <el-option value="" label="全部节次" />
+              <el-option v-for="p in 12" :key="p" :value="String(p)" :label="`第 ${p} 节`" />
+            </el-select>
+          </div>
         </div>
       </details>
     </form>
     <p v-if="supportError" class="en-error" role="alert">
-      培养缺口与正式课表加载失败。{{ supportError }} <button @click="support">重试</button>
+      培养缺口与正式课表加载失败。{{ supportError }} <el-button @click="support">重试</el-button>
     </p>
     <div class="en-row">
       <h2>
         候选教学班 <small v-if="!loading && !error">{{ total }} 个</small>
       </h2>
-      <button :disabled="selected.length < 2" @click="compare = true">
+      <el-button :disabled="selected.length < 2" @click="compare = true">
         比较教学班（{{ selected.length }}）
-      </button>
+      </el-button>
     </div>
     <div v-if="error" class="en-panel" role="alert">
-      {{ error }} <button @click="search">重新查询</button>
+      {{ error }} <el-button @click="search">重新查询</el-button>
     </div>
     <p v-else-if="loading" class="en-panel" role="status">正在查询教学班…</p>
     <div v-else-if="!items.length" class="en-panel">
       <h3>没有匹配的教学班</h3>
-      <button @click="apply(true)">清除条件并查看全部</button>
+      <el-button @click="apply(true)">清除条件并查看全部</el-button>
     </div>
     <template v-else>
       <article v-for="e in items" :key="e.section.id" class="en-card">
@@ -195,9 +204,9 @@ const confirmVisible = computed({
               {{ e.section.code }} · {{ e.section.classCode }} 班 · {{ e.section.category }}
             </p>
             <h3>
-              <button class="course-name" @click="open(e.section.id, 'detail')">
+              <el-button link class="course-name" @click="open(e.section.id, 'detail')">
                 {{ e.section.name }}
-              </button>
+              </el-button>
             </h3>
           </div>
           <strong :class="{ blocked: e.section.occupied >= e.section.capacity }"
@@ -215,21 +224,20 @@ const confirmVisible = computed({
         <p class="en-muted">考核 · {{ e.section.assessment || '待发布' }}</p>
         <RuleMessages :entry="e" />
         <div class="en-actions">
-          <button @click="open(e.section.id, 'detail')">详情与课表预览</button>
-          <label
-            ><input
-              type="checkbox"
-              :checked="selected.some((v) => v.section.id === e.section.id)"
-              @change="pick(e)"
-            />加入比较</label
+          <el-button @click="open(e.section.id, 'detail')">详情与课表预览</el-button>
+          <el-checkbox
+            :model-value="selected.some((v) => v.section.id === e.section.id)"
+            @change="pick(e)"
+            >加入比较</el-checkbox
           >
-          <button
+          <el-button
+            type="primary"
             class="primary"
             :disabled="!!pending || !!blocks(e).length"
             @click="open(e.section.id, 'confirm')"
           >
             {{ e.section.source ? '退选' : '补选' }}
-          </button>
+          </el-button>
         </div>
       </article>
       <el-pagination
@@ -253,7 +261,7 @@ const confirmVisible = computed({
         ><SectionFacts :entry="detail" :term-name="term?.name" full />
         <p v-if="supportLoading">正在读取正式课表…</p>
         <p v-else-if="supportError" class="en-error">
-          {{ supportError }} <button @click="support">重试课表</button>
+          {{ supportError }} <el-button @click="support">重试课表</el-button>
         </p>
         <ScheduleGrid
           v-else
@@ -264,15 +272,15 @@ const confirmVisible = computed({
         />
       </template>
       <template #footer
-        ><button @click="detail = null">返回列表</button>
-        <button
+        ><el-button @click="detail = null">返回列表</el-button>
+        <el-button
           v-if="detail"
-          class="primary"
+          type="primary"
           :disabled="!!pending || !!blocks(detail).length"
           @click="open(detail.section.id, 'confirm')"
         >
           {{ detail.section.source ? '退选' : '补选' }}
-        </button></template
+        </el-button></template
       >
     </el-dialog>
     <el-dialog
@@ -300,15 +308,15 @@ const confirmVisible = computed({
     >
       <SectionFacts v-if="confirm" :entry="confirm" :term-name="term?.name" />
       <template #footer
-        ><button :disabled="working" @click="confirm = null">返回</button>
-        <button
+        ><el-button :disabled="working" @click="confirm = null">返回</el-button>
+        <el-button
           v-if="confirm"
-          class="primary"
+          type="primary"
           :disabled="working || !!pending || !!blocks(confirm).length"
           @click="submit"
         >
           {{ working ? '正在提交…' : confirm.section.source ? '确认退选' : '确认补选' }}
-        </button></template
+        </el-button></template
       >
     </el-dialog>
   </div>
