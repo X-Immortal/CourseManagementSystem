@@ -27,3 +27,8 @@
 - **后端集成测试**（自动拉起并销毁一次性 PostgreSQL 17 与 Redis 8 容器）：`./backend/test-integration.sh`
 - **前端检查与单元测试**：`cd frontend && corepack pnpm typecheck && corepack pnpm lint && corepack pnpm format:check && corepack pnpm test`
 - **三端浏览器验收**（针对独立 `deploy/test` 容器环境）：`PORTAL_URL=http://127.0.0.1:8171 corepack pnpm --dir frontend test:portals`
+
+## Git 协作约定
+
+- 功能分支合入 `main` 时使用 `git merge --no-ff` 保留合并提交，便于按主干一阶提交（`--first-parent`）追溯阶段里程碑。
+- 本仓库为个人独立维护仓库：完成并验证后的改动与分支合入 `main` 及同步推送远端分支可直接推进；仅在重写已推送历史（强推、变基共享历史）或删除远端资源前确认。
