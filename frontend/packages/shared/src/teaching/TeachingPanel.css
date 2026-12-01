@@ -1,0 +1,74 @@
+.teaching-panel {
+  display: grid;
+  gap: 16px;
+  color: var(--cms-text-primary);
+}
+.teaching-head,
+.teaching-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.teaching-head {
+  justify-content: space-between;
+}
+.teaching-panel h2,
+.teaching-panel h3,
+.teaching-panel h4,
+.teaching-dialog h3 {
+  margin: 0;
+}
+.teaching-panel h2 {
+  font-size: 24px;
+  letter-spacing: 0.01em;
+}
+.teaching-panel h3,
+.teaching-dialog h3 {
+  font-size: 17px;
+}
+.teaching-card {
+  background: var(--cms-bg-surface);
+  padding: 18px;
+  border: 1px solid var(--cms-border-color);
+  border-radius: 6px;
+}
+.teaching-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.teaching-form label,
+.teaching-field {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  font-weight: 600;
+}
+.teaching-full {
+  grid-column: 1/-1;
+}
+.teaching-scroll {
+  overflow-x: auto;
+}
+.teaching-caption {
+  color: var(--cms-text-secondary);
+  font-size: 13px;
+}
+.teaching-error {
+  color: var(--cms-danger);
+  white-space: pre-line;
+}
+.teaching-dialog {
+  width: min(800px, 94vw) !important;
+}
+.teaching-stack {
+  display: grid;
+  gap: 12px;
+}
+.teaching-weeks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}

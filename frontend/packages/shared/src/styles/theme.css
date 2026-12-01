@@ -1,0 +1,106 @@
+:root {
+  --cms-bg-canvas: #f4f6f9;
+  --cms-bg-surface: #ffffff;
+  --cms-bg-subtle: #f8fafc;
+  --cms-border-color: #d7e0ea;
+  --cms-border-subtle: #e1e8e8;
+  --cms-border-strong: #b6c4d4;
+  --cms-text-primary: #0f172a;
+  --cms-text-ink: #243f49;
+  --cms-text-secondary: #475569;
+  --cms-text-muted: #64748b;
+  --cms-primary: #096960;
+  --cms-primary-hover: #075b54;
+  --cms-primary-soft: #ecf6f4;
+  --cms-focus-ring: #096960;
+
+  /* Masthead & Portal Navigation */
+  --cms-masthead-bg: #17384b;
+  --cms-masthead-accent: #57aaa0;
+  --cms-masthead-border: #7fa6ac;
+  --cms-masthead-muted: #b9d1d6;
+  --cms-heading-color: #18354b;
+  --cms-nav-text: #40596a;
+  --cms-nav-border: #b9c9ce;
+  --cms-nav-active: #0c5c56;
+  --cms-nav-active-border: #08756c;
+  --cms-link-color: #0c6762;
+
+  /* Login */
+  --cms-login-bg-left: #edf3f5;
+  --cms-login-bg-right: #f8fafb;
+  --cms-login-bg-mobile: #f0f4f6;
+  --cms-login-brand: #234861;
+  --cms-login-nav-text: #29485c;
+  --cms-login-nav-border: #aec8cb;
+  --cms-login-muted: #52677a;
+  --cms-login-panel-border: #d9e2e7;
+  --cms-login-shadow: #1a35520a;
+
+  /* Semantic States */
+  --cms-danger: #9c3830;
+  --cms-danger-bg: #fff1ec;
+  --cms-warning: #84530d;
+  --cms-warning-strong: #67440a;
+  --cms-warning-bg: #fff5dc;
+  --cms-success: #155a34;
+  --cms-success-bg: #e5f5ec;
+
+  /* Timetable Grid & Course Blocks */
+  --cms-grid-border: #d1dedf;
+  --cms-grid-line: #dce5e5;
+  --cms-block-official-bg: #e1f1eb;
+  --cms-block-official-border: #429483;
+  --cms-block-official-text: #23584a;
+  --cms-block-candidate-bg: #fff1cd;
+  --cms-block-candidate-border: #b98725;
+  --cms-block-candidate-text: #6c4909;
+  --cms-block-previous-bg: #eff1f1;
+  --cms-block-previous-border: #99a4a9;
+  --cms-block-previous-text: #536167;
+
+  --el-color-primary: #096960;
+  --el-color-primary-light-3: #3e8f86;
+  --el-color-primary-light-5: #7bb3ad;
+  --el-color-primary-light-7: #acd0cb;
+  --el-color-primary-light-8: #c7e0dd;
+  --el-color-primary-light-9: #ecf6f4;
+  --el-color-primary-dark-2: #094e49;
+  --el-border-radius-base: 4px;
+  --el-font-family:
+    'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--cms-bg-canvas);
+  color: var(--cms-text-primary);
+  font-family: var(--el-font-family);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--cms-focus-ring);
+  outline-offset: 2px;
+}
+
+.cms-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.cms-tabular {
+  font-variant-numeric: tabular-nums;
+}

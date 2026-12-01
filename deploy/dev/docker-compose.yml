@@ -1,0 +1,41 @@
+name: cms-dev
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-courses}
+      POSTGRES_USER: ${DB_USER:-course}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-course-local}
+    ports:
+      - "127.0.0.1:${DB_PORT:-55432}:5432"
+    volumes:
+      - cms-dev-postgres-data:/var/lib/postgresql/data
+      - ../postgres/schema/01-accounts.sql:/docker-entrypoint-initdb.d/10-accounts.sql:ro
+      - ../postgres/schema/10-academic.sql:/docker-entrypoint-initdb.d/11-academic.sql:ro
+      - ../postgres/schema/12-teaching-changes.sql:/docker-entrypoint-initdb.d/12-teaching-changes.sql:ro
+      - ../postgres/schema/16-enrollment.sql:/docker-entrypoint-initdb.d/13-enrollment.sql:ro
+      - ../postgres/schema/20-program-results.sql:/docker-entrypoint-initdb.d/14-program-results.sql:ro
+      - ../postgres/demo/02-demo-accounts.sql:/docker-entrypoint-initdb.d/20-demo-accounts.sql:ro
+      - ../postgres/demo/11-demo-catalog.sql:/docker-entrypoint-initdb.d/21-demo-catalog.sql:ro
+      - ../postgres/demo/13-demo-changes.sql:/docker-entrypoint-initdb.d/22-demo-changes.sql:ro
+      - ../postgres/demo/16-demo-required-enrollment.sql:/docker-entrypoint-initdb.d/23-demo-required-enrollment.sql:ro
+      - ../postgres/demo/21-demo-progress.sql:/docker-entrypoint-initdb.d/24-demo-progress.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-56379}:6379"
+    volumes:
+      - cms-dev-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  cms-dev-postgres-data:
+  cms-dev-redis-data:

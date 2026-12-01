@@ -1,0 +1,194 @@
+export type Source = 'SELF' | 'ASSIGNED' | 'REQUIRED';
+export type TimeKind = 'FIXED' | 'FLEXIBLE' | 'UNSCHEDULED';
+export interface Section {
+  id: number;
+  termId: number;
+  courseId: number;
+  code: string;
+  name: string;
+  credits: number;
+  department: string;
+  category: string;
+  description: string;
+  teacher: string;
+  classCode: string;
+  campus: string;
+  capacity: number;
+  occupied: number;
+  requiredMajor: string | null;
+  requiredYear: number | null;
+  opens: string;
+  closes: string;
+  addDeadline: string | null;
+  dropDeadline: string | null;
+  timeKind: TimeKind;
+  status: 'PUBLISHED' | 'CLOSED';
+  source: Source | null;
+  syllabus: string;
+  assessment: string;
+  calendar: string;
+  contentUpdatedAt: string | null;
+}
+export interface Meeting {
+  meetingId: number;
+  weekday: number;
+  firstPeriod: number;
+  lastPeriod: number;
+  weeks: number[];
+  room: string;
+  changeId: number | null;
+}
+export type ReasonKind =
+  | 'NOT_OPEN'
+  | 'WINDOW_NOT_STARTED'
+  | 'WINDOW_ENDED'
+  | 'ADD_DEADLINE'
+  | 'DROP_DEADLINE'
+  | 'MAJOR'
+  | 'ENTRY_YEAR'
+  | 'SAME_COURSE'
+  | 'FULL'
+  | 'CONFLICT'
+  | 'ASSIGNED'
+  | 'REQUIRED'
+  | 'UNKNOWN_TIME';
+export const reasonLabel: Record<ReasonKind, string> = {
+  NOT_OPEN: '班级状态',
+  WINDOW_NOT_STARTED: '学期窗口',
+  WINDOW_ENDED: '学期窗口',
+  ADD_DEADLINE: '补选期限',
+  DROP_DEADLINE: '退选期限',
+  MAJOR: '专业条件',
+  ENTRY_YEAR: '年级条件',
+  SAME_COURSE: '换班',
+  FULL: '名额',
+  CONFLICT: '时间冲突',
+  ASSIGNED: '指选',
+  REQUIRED: '必选',
+  UNKNOWN_TIME: '时间待核对',
+};
+export interface Reason {
+  kind: ReasonKind;
+  message: string;
+}
+export interface ScheduleAlert {
+  kind: 'CONFLICT' | 'CAMPUS_TRANSFER';
+  sectionId: number;
+  name: string;
+  classCode: string;
+  source: Source;
+  campus: string;
+  weekday: number;
+  firstPeriod: number;
+  lastPeriod: number;
+  weeks: number[];
+}
+export interface Entry {
+  section: Section;
+  meetings: Meeting[];
+  check: {
+    addBlocks: Reason[];
+    dropBlocks: Reason[];
+    warnings: Reason[];
+    schedule: ScheduleAlert[];
+  };
+}
+export interface Notice {
+  id: number;
+  sectionId: number;
+  meetingId: number;
+  name: string;
+  kind: 'CANCEL' | 'MOVE' | 'ROOM';
+  weeks: number[];
+  weekday: number;
+  firstPeriod: number;
+  lastPeriod: number;
+  room: string;
+  newWeekday: number | null;
+  newFirstPeriod: number | null;
+  newLastPeriod: number | null;
+  newRoom: string | null;
+  reason: string;
+  decidedAt: string;
+  unread: boolean;
+}
+export interface EventRow {
+  id: number;
+  action: 'ENROLL' | 'DROP' | 'ADMIN_CANCEL_SECTION_DROP';
+  name: string;
+  code: string;
+  classCode: string;
+  detail: string;
+  occurredAt: string;
+}
+export interface Gap {
+  id: number;
+  name: string;
+}
+export interface Search {
+  keyword: string;
+  code: string;
+  name: string;
+  teacher: string;
+  campus: string;
+  department: string;
+  category: string;
+  categoryId: string;
+  courseId: string;
+  weekday: string;
+  period: string;
+  hideFull: boolean;
+  hideConflict: boolean;
+}
+export const sourceLabel: Record<Source, string> = {
+  SELF: '自选',
+  ASSIGNED: '指选',
+  REQUIRED: '必选',
+};
+export const timeLabel: Record<TimeKind, string> = {
+  FIXED: '固定时间',
+  FLEXIBLE: '自由时间',
+  UNSCHEDULED: '时间待确认',
+};
+export const noticeLabel: Record<Notice['kind'], string> = {
+  CANCEL: '停课',
+  MOVE: '调课',
+  ROOM: '改地点',
+};
+export const actionLabel: Record<EventRow['action'], string> = {
+  ENROLL: '补选',
+  DROP: '退选',
+  ADMIN_CANCEL_SECTION_DROP: '停开撤销',
+};
+export const days = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+export function weeksLabel(weeks: number[]) {
+  const first = weeks[0];
+  if (first === undefined) return '无上课周';
+  if (weeks.length >= 3 && weeks.every((w, i) => w === first + 2 * i))
+    return `${first}–${weeks[weeks.length - 1]} ${first % 2 ? '单' : '双'}周`;
+  const ranges: string[] = [];
+  let start = weeks[0];
+  weeks.forEach((week, i) => {
+    if (week + 1 === weeks[i + 1]) return;
+    ranges.push(start === week ? String(week) : `${start}–${week}`);
+    start = weeks[i + 1];
+  });
+  return `第 ${ranges.join('、')} 周`;
+}
+export function timeLabelOf(day: number, first: number, last: number) {
+  return `${days[day - 1]} 第 ${first === last ? first : first + '–' + last} 节`;
+}
+export function scheduleOf(e: Entry) {
+  return (
+    e.meetings
+      .map(
+        (m) =>
+          `${timeLabelOf(m.weekday, m.firstPeriod, m.lastPeriod)} · ${weeksLabel(m.weeks)} · ${m.room}`,
+      )
+      .join('；') ||
+    (e.section.timeKind === 'FIXED' ? '本学期无有效课时' : timeLabel[e.section.timeKind])
+  );
+}
+export function stamp(value: string | null) {
+  return value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '待发布';
+}

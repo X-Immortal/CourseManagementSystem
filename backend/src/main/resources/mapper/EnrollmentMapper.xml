@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="edu.course.enrollment.EnrollmentMapper">
+
+    <sql id="sectionFields">
+        s.id,s.term_id,s.course_id,c.code,c.name,c.credits,c.department,c.category,c.description,
+        u.display_name AS teacher,s.class_code,s.campus,s.capacity,seats.occupied,s.required_major,s.required_year,
+        t.enrollment_opens AS opens,t.enrollment_closes AS closes,s.add_deadline,s.drop_deadline,
+        s.time_kind,s.status,mine.source,s.syllabus,s.assessment,s.calendar,s.content_updated_at
+    </sql>
+
+    <sql id="sectionJoins">
+        FROM section s
+        JOIN course c ON c.id=s.course_id
+        JOIN app_user u ON u.id=s.teacher_id
+        JOIN term t ON t.id=s.term_id
+        LEFT JOIN enrollment mine ON mine.section_id=s.id AND mine.student_id=#{student} AND mine.active
+        CROSS JOIN LATERAL (
+            SELECT count(*)::int AS occupied FROM enrollment e
+            WHERE e.section_id=s.id AND e.active
+        ) seats
+    </sql>
+
+    <sql id="searchWhere">
+        <where>
+            s.status IN ('PUBLISHED','CLOSED')
+            AND s.term_id=#{q.termId}
+            <if test="q.keyword != null">
+                AND (strpos(lower(c.code),lower(#{q.keyword})) &gt; 0 OR strpos(lower(c.name),lower(#{q.keyword})) &gt; 0)
+            </if>
+            <if test="q.code != null">
+                AND strpos(lower(c.code),lower(#{q.code})) &gt; 0
+            </if>
+            <if test="q.name != null">
+                AND strpos(lower(c.name),lower(#{q.name})) &gt; 0
+            </if>
+            <if test="q.teacher != null">
+                AND strpos(lower(u.display_name),lower(#{q.teacher})) &gt; 0
+            </if>
+            <if test="q.campus != null">
+                AND strpos(lower(s.campus),lower(#{q.campus})) &gt; 0
+            </if>
+            <if test="q.department != null">
+                AND strpos(lower(c.department),lower(#{q.department})) &gt; 0
+            </if>
+            <if test="q.category != null">
+                AND strpos(lower(c.category),lower(#{q.category})) &gt; 0
+            </if>
+            <if test="q.courseId != null">
+                AND c.id=#{q.courseId}
+            </if>
+            <if test="q.categoryId != null">
+                AND EXISTS (
+                    SELECT 1 FROM program_category_courses pc
+                    JOIN student_program_gap g ON g.category_id=pc.category_id
+                    WHERE pc.course_id=c.id AND pc.category_id=#{q.categoryId}
+                      AND g.student_id=#{student} AND g.term_id=#{q.termId}
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM recognized_result r
+                    JOIN term completed ON completed.id=r.term_id
+                    WHERE r.student_id=#{student} AND r.course_id=c.id AND r.recognition='COUNTED'
+                      AND (completed.starts_on,completed.id) &lt;= (t.starts_on,t.id)
+                )
+            </if>
+            <if test="q.weekday != null or q.period != null">
+                AND EXISTS (
+                    SELECT 1 FROM effective_meeting em
+                    WHERE em.section_id=s.id
+                    <if test="q.weekday != null">
+                        AND em.weekday=#{q.weekday}
+                    </if>
+                    <if test="q.period != null">
+                        AND #{q.period} BETWEEN em.first_period AND em.last_period
+                    </if>
+                )
+            </if>
+            <if test="q.hideFull">
+                AND seats.occupied &lt; s.capacity
+            </if>
+            <if test="q.hideConflict">
+                AND NOT EXISTS (
+                    SELECT 1 FROM student_schedule_alerts(#{student},s.id) a
+                    WHERE a.kind='CONFLICT'
+                )
+            </if>
+        </where>
+    </sql>
+
+    <select id="searchSections" resultType="edu.course.enrollment.EnrollmentRecords$Section">
+        SELECT <include refid="sectionFields"/>
+        <include refid="sectionJoins"/>
+        <include refid="searchWhere"/>
+        ORDER BY c.code,s.class_code,s.id
+    </select>
+
+    <select id="official" resultType="edu.course.enrollment.EnrollmentRecords$Section">
+        SELECT <include refid="sectionFields"/>
+        <include refid="sectionJoins"/>
+        WHERE s.term_id=#{term} AND mine.id IS NOT NULL
+        ORDER BY c.code,s.class_code
+    </select>
+
+    <select id="visible" resultType="edu.course.enrollment.EnrollmentRecords$Section">
+        SELECT <include refid="sectionFields"/>
+        <include refid="sectionJoins"/>
+        WHERE s.id=#{section} AND s.status IN ('PUBLISHED','CLOSED')
+    </select>
+
+    <select id="meetings" resultType="edu.course.enrollment.EnrollmentMapper$MeetingRow">
+        SELECT section_id, meeting_id, weekday, first_period, last_period,
+               array_agg(week ORDER BY week) AS weeks, room, change_id
+        FROM effective_meeting
+        WHERE section_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        GROUP BY section_id, meeting_id, weekday, first_period, last_period, room, change_id
+        ORDER BY weekday, first_period, meeting_id, change_id NULLS FIRST
+    </select>
+
+    <select id="alerts" resultType="edu.course.enrollment.EnrollmentMapper$AlertRow">
+        SELECT s.id AS section_id, a.kind, a.reference_id, a.course_name AS name, a.class_code,
+               a.source, a.campus, a.weekday, a.first_period, a.last_period, a.weeks
+        FROM section s CROSS JOIN LATERAL student_schedule_alerts(#{student}, s.id) a
+        WHERE s.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+</mapper>

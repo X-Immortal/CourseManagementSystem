@@ -1,0 +1,31 @@
+{
+  "name": "@cms/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles/theme.css": "./src/styles/theme.css",
+    "./activity": "./src/components/ActivityView.vue",
+    "./teaching": "./src/teaching/ChangeView.vue",
+    "./teaching/catalog": "./src/teaching/catalog.ts",
+    "./teaching/useTeaching": "./src/teaching/useTeaching.ts",
+    "./teaching/panel.css": "./src/teaching/TeachingPanel.css",
+    "./progress": "./src/progress/index.ts"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "axios": "^1.13.6",
+    "element-plus": "^2.14.8",
+    "pinia": "^3.0.4",
+    "vue": "^3.5.45",
+    "vue-router": "^4.6.5"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vue-tsc": "^3.3.14"
+  }
+}

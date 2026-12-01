@@ -1,0 +1,45 @@
+import type { AxiosInstance } from 'axios';
+import type { Entry, EventRow, Gap, Notice, Search, Source } from './types';
+export function enrollmentApi(http: AxiosInstance) {
+  return {
+    async search(termId: number, filters: Search, page: number, size: number) {
+      const params = Object.fromEntries(
+        Object.entries(filters).filter(([, v]) => v !== '' && v !== false),
+      );
+      return (
+        await http.get<{ items: Entry[]; total: number }>('/student/sections', {
+          params: { ...params, termId, page, size },
+        })
+      ).data;
+    },
+    async detail(id: number) {
+      return (await http.get<Entry>('/student/sections/' + id)).data;
+    },
+    async official(termId: number) {
+      return (await http.get<Entry[]>('/student/enrollments', { params: { termId } })).data;
+    },
+    async history(termId: number) {
+      return (await http.get<EventRow[]>('/student/enrollment-history', { params: { termId } }))
+        .data;
+    },
+    async notices(termId: number) {
+      return (await http.get<Notice[]>('/student/notices', { params: { termId } })).data;
+    },
+    async read(id: number) {
+      await http.put('/student/notices/' + id + '/read');
+    },
+    async gaps(termId: number) {
+      return (await http.get<Gap[]>('/student/enrollment-gaps', { params: { termId } })).data;
+    },
+    async submit(id: number, active: boolean) {
+      const url = '/student/enrollments/' + id;
+      if (active) await http.put(url);
+      else await http.delete(url);
+    },
+    async receipt(id: number) {
+      return (
+        await http.get<{ active: boolean; source: Source | null }>('/student/enrollments/' + id)
+      ).data;
+    },
+  };
+}
