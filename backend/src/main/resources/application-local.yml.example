@@ -1,0 +1,15 @@
+# 复制为同目录 application-local.yml（已忽略），仅填写本机覆盖值或密钥；实际文件不提交。
+# 本机通过 -Dspring-boot.run.profiles=local（或 SPRING_PROFILES_ACTIVE=local）加载。
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:55432/courses
+    username: course
+    password: course-local
+  data:
+    redis:
+      host: localhost
+      port: 56379
+app:
+  security:
+    jwt:
+      private-key: "" # 留空时启动自动生成临时 RSA 密钥；如需跨重启固定签名密钥可填写 PEM 私钥
