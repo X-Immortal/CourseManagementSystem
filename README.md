@@ -7,7 +7,7 @@
 在仓库根目录启动。首次创建数据库时会载入两个学期的虚构课程、名单及成绩。
 
 ```sh
-docker compose up -d --build
+docker compose up -d --build --wait
 ```
 
 | 入口 | 演示账号 | 示例任务 |
@@ -16,18 +16,24 @@ docker compose up -d --build
 | [教师端](http://localhost:8170/teacher/) | `teacher`、`teacher2` | 查看本人名单，编辑教学内容，申请指定周次的地点变更，按班录入成绩。 |
 | [教务端](http://localhost:8170/admin/) | `admin` | 配置补选轮次，预览并发布教学班，审批调课，发布培养方案版本及确认成绩。 |
 
-各端登录页的“填入样例”可填写默认账号。演示账号的密码为 `CourseDemo2026!`。运行 `docker compose stop` 可停止服务并保留数据。Web、PostgreSQL 和 Redis 默认分别监听本机 8170、55432 和 56379 端口，可用 `WEB_PORT`、`DB_PORT` 和 `CACHE_PORT` 调整。
+各端登录页的“填入样例”可填写默认账号。演示账号的密码为 `CourseDemo2026!`。运行 `docker compose stop` 可停止服务并保留数据。Web、PostgreSQL 和 Redis 默认分别监听本机 8170、55432 和 56379 端口，可复制根目录 `.env.example` 为 `.env` 并通过 `WEB_PORT`、`DB_PORT`、`REDIS_PORT`（兼容 `CACHE_PORT`）及 `JWT_PRIVATE_KEY` 调整。
 
 ## 工程结构
 
-- `backend` 使用 Java 21 和 Spring Boot。身份、开课、教学变更、选退、培养方案、成绩与进度按业务模块组织。
+- `backend` 使用 Java 21 和 Spring Boot。身份、开课、教学变更、选退、培养方案、成绩与进度按业务模块组织；本机覆盖配置可参考 `backend/src/main/resources/application-local.yml.example`。
 - `frontend/apps` 的三个 Vue 应用按角色独立构建。`frontend/packages/shared` 提供登录、学期上下文及跨端共用的教学和培养组件。
-- `deploy/init` 保存 PostgreSQL 结构和演示样例。Redis 保存各角色的刷新凭证。
+- `deploy/postgres/schema/` 和 `deploy/postgres/demo/` 分别保存 PostgreSQL 建表脚本和演示样例数据。`deploy/dev/` 提供仅含 PostgreSQL 与 Redis 的本机开发中间件编排，`deploy/test/` 提供独立端口与数据卷的容器化测试/验收编排。Redis 保存各角色的刷新凭证。
 - [需求规格](docs/srs.md)说明业务行为和验收场景，[系统架构](docs/architecture.md)说明模块写入职责、数据关系与并发边界。[OpenAPI 契约](docs/openapi.yaml)来自运行中的后端，也可使用[交互式接口文档](http://localhost:8170/api/swagger-ui/index.html)。
 
 ## 开发与验证
 
-开发环境使用 Java 21、Maven 和 Node.js 24。先用 `docker compose up -d postgres redis` 启动依赖。在 `backend` 目录执行 `mvn spring-boot:run` 启动 API。在 `frontend` 目录执行 `corepack pnpm install --frozen-lockfile` 和 `corepack pnpm dev` 启动三端开发服务器。前端检查命令为 `corepack pnpm typecheck`、`corepack pnpm lint`、`corepack pnpm format:check` 和 `corepack pnpm build`。
+开发环境使用 Java 21、Maven 和 Node.js 24。可先启动仅含中间件的开发环境：
+
+```sh
+docker compose -f deploy/dev/docker-compose.yml up -d --wait
+```
+
+若需自定义端口或密码，可先在 `deploy/dev/` 下复制 `.env.example` 为 `.env`。在 `backend` 目录执行 `mvn spring-boot:run` 启动 API（如使用 `backend/src/main/resources/application-local.yml`，需附加 `-Dspring-boot.run.profiles=local`）。在 `frontend` 目录执行 `corepack pnpm install --frozen-lockfile` 和 `corepack pnpm dev` 启动三端开发服务器。前端检查命令为 `corepack pnpm typecheck`、`corepack pnpm lint`、`corepack pnpm format:check` 和 `corepack pnpm build`。
 
 后端单元测试直接运行，不启动 Spring 容器或 Docker：
 
@@ -42,20 +48,21 @@ Spring Boot 集成测试需要 Java 21、Maven、Docker、Bash 和 OpenSSL。在
 ./backend/test-integration.sh
 ```
 
-脚本创建一次性 `postgres:17-alpine` 和 `redis:8-alpine` 容器，绑定随机本机端口，按顺序加载 `deploy/init/*.sql`，然后执行 `mvn verify`。测试数据位于临时容器的内存文件系统，脚本退出时删除容器及其匿名卷，不使用 `course-workflows` 的数据库或卷。测试连接参数由脚本生成，缺少参数时集成测试直接失败。可用 `./backend/test-integration.sh -Dit.test=SessionIntegrationTests` 单独运行一个集成测试类。
+脚本创建一次性 `postgres:17-alpine` 和 `redis:8-alpine` 容器，绑定随机本机端口，先按序加载 `deploy/postgres/schema/*.sql`，再按序加载 `deploy/postgres/demo/*.sql`，然后执行 `mvn verify`。测试数据位于临时容器的内存文件系统，脚本退出时删除容器及其匿名卷，不使用 `course-workflows`、`cms-dev` 或 `cms-test` 的数据库或卷。测试连接参数由脚本生成，缺少参数时集成测试直接失败。可用 `./backend/test-integration.sh -Dit.test=SessionIntegrationTests` 单独运行一个集成测试类。
 
 单元测试与集成测试统一使用 Spring Boot 管理的 JUnit 6（Jupiter API）。`mvn test` 由 Surefire 执行 `*Test.java`；`mvn verify` 先运行单元测试，再由 Failsafe 执行 `*IntegrationTests.java`。集成测试保留真实安全过滤链，通过登录取得 JWT，覆盖会话轮换、教学班筛选、并发选退、开课与按周变更、培养缺口和成绩追溯。业务写入用例使用独立账号和数据，初始化样例用例只读核对临时库中的演示培养进度。报告分别位于 `backend/target/surefire-reports` 和 `backend/target/failsafe-reports`。
 
-浏览器系统验收使用独立的初始演示环境，会执行学生选退操作：
+浏览器系统验收使用独立的容器测试环境（默认监听 `8171`、`55433`、`56380` 端口及独立数据卷，与 `course-workflows` 和 `cms-dev` 隔离），会执行学生选退操作：
 
 ```sh
+docker compose -f deploy/test/docker-compose.yml up -d --build --wait
 cd frontend
 corepack pnpm install --frozen-lockfile
 corepack pnpm exec playwright install chromium --only-shell
-corepack pnpm test:portals
+PORTAL_URL=http://127.0.0.1:8171 corepack pnpm test:portals
 ```
 
-浏览器验收使用真实演示账号，覆盖跨页学期选择、提交回执中断后的核对与退课、历史认定学分、手机宽度下的查课及三端会话隔离。浏览器测试可通过 `PORTAL_URL` 指定其他 Web 地址。
+浏览器验收使用真实演示账号，覆盖跨页学期选择、提交回执中断后的核对与退课、历史认定学分、手机宽度下的查课及三端会话隔离。也可通过 `PORTAL_URL` 指定根目录编排（`http://127.0.0.1:8170`）或其他 Web 地址。
 
 ## 需求与调研
 

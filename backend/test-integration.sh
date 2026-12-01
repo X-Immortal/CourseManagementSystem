@@ -49,7 +49,7 @@ for attempt in $(seq 1 60); do
     sleep 1
 done
 
-for script in "$backend_dir"/../deploy/init/*.sql; do
+for script in "$backend_dir"/../deploy/postgres/schema/*.sql "$backend_dir"/../deploy/postgres/demo/*.sql; do
     docker exec -i "$postgres_id" psql -X -v ON_ERROR_STOP=1 \
         -U course_test -d "$CMS_TEST_DB_NAME" < "$script" >/dev/null
 done
