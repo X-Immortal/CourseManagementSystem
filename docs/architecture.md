@@ -4,7 +4,7 @@
 
 ## 运行结构
 
-三个 Vue 3、TypeScript 应用通过独立路径提供学生、教师、教务界面。同一 Nginx 托管静态构建并转发同源 API。Spring Boot 模块化单体以 PostgreSQL 事务完成业务写入。Redis 存储各角色路径的轮换刷新凭证；短期访问令牌只在前端内存中保存。后端使用 Java 21、Spring Security、MyBatis-Plus 和 Spring JDBC。前端使用 Vue Router、Element Plus 与 pnpm workspace。
+三个 Vue 3、TypeScript 应用通过独立路径提供学生、教师、教务界面。同一 Nginx 托管静态构建并转发同源 API。Spring Boot 模块化单体以 PostgreSQL 事务完成业务写入。Redis 存储各角色路径的轮换刷新凭证；短期访问令牌只在前端内存中保存。后端使用 Java 21、Spring Security 和 MyBatis-Plus。前端使用 Vue Router、Element Plus 与 pnpm workspace。
 
 ```mermaid
 flowchart LR

@@ -57,7 +57,7 @@ class ChangeService {
                         replacement == null ? null : replacement.room(),
                         input.reason().strip());
         if (replacement != null) checkAvailability(ctx, input.meetingId(), weeks, replacement);
-        long id = mapper.insert(normalized, weeks, actor, original);
+        long id = mapper.insertChange(normalized, weeks, actor, original);
         if (publish) {
             decide(id, Status.PUBLISHED, actor, null);
             mapper.notifyStudents(id, ctx.sectionId());

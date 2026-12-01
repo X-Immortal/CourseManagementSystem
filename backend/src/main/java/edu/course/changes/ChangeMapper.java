@@ -2,12 +2,14 @@ package edu.course.changes;
 
 import static edu.course.changes.ChangeModels.*;
 
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+
 import org.apache.ibatis.annotations.*;
 
 import java.util.List;
 
 @Mapper
-interface ChangeMapper {
+interface ChangeMapper extends BaseMapper<TeachingChangeEntity> {
     @Select(
             """
             SELECT s.id AS section_id,m.meeting_id,c.name AS course_name,s.class_code,u.display_name AS teacher,s.campus,
@@ -86,7 +88,7 @@ interface ChangeMapper {
                     RETURNING id
                     """,
             affectData = true)
-    long insert(Request r, Integer[] weeks, long actor, Slot old);
+    long insertChange(Request r, Integer[] weeks, long actor, Slot old);
 
     @Update(
             """

@@ -1,14 +1,13 @@
 package edu.course.shared;
 
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
 public class AuditTrail {
-    private final JdbcClient db;
+    private final ActivityMapper mapper;
 
-    public AuditTrail(JdbcClient db) {
-        this.db = db;
+    AuditTrail(ActivityMapper mapper) {
+        this.mapper = mapper;
     }
 
     public void record(
@@ -38,17 +37,13 @@ public class AuditTrail {
             Long subjectId,
             String detail,
             Long termId) {
-        db.sql(
-                        """
-                        INSERT INTO activity(actor_id, action, section_id, subject_id, detail, term_id)
-                        VALUES(?, ?, ?, ?, ?, ?)
-                        """)
-                .param(actorId)
-                .param(action.name())
-                .param(sectionId)
-                .param(subjectId)
-                .param(detail)
-                .param(termId)
-                .update();
+        var entry = new ActivityEntity();
+        entry.actorId = actorId;
+        entry.action = action;
+        entry.sectionId = sectionId;
+        entry.subjectId = subjectId;
+        entry.detail = detail;
+        entry.termId = termId;
+        mapper.insert(entry);
     }
 }

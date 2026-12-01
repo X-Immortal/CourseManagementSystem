@@ -2,6 +2,9 @@ package edu.course.catalog;
 
 import static edu.course.catalog.CatalogModels.*;
 
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+
 import edu.course.academic.SectionStatus;
 
 import org.apache.ibatis.annotations.*;
@@ -9,7 +12,7 @@ import org.apache.ibatis.annotations.*;
 import java.util.List;
 
 @Mapper
-interface SectionMapper {
+interface SectionMapper extends BaseMapper<SectionEntity> {
     String SECTION =
             """
             SELECT s.id,c.id AS course_id,c.code,c.name,c.credits,c.department,c.category,c.description,
@@ -75,7 +78,7 @@ interface SectionMapper {
                     RETURNING id
                     """,
             affectData = true)
-    long insert(SectionForm form);
+    long insertSection(SectionForm form);
 
     @Update(
             """
@@ -99,11 +102,14 @@ interface SectionMapper {
             """)
     int content(long id, long teacher, Content c);
 
-    @Update("UPDATE section SET status=#{target} WHERE id=#{id} AND status=#{expected}")
-    int transition(long id, SectionStatus expected, SectionStatus target);
-
-    @Delete("DELETE FROM meeting WHERE section_id=#{id}")
-    void clearMeetings(long id);
+    default int transition(long id, SectionStatus expected, SectionStatus target) {
+        return update(
+                null,
+                Wrappers.<SectionEntity>lambdaUpdate()
+                        .eq(SectionEntity::getId, id)
+                        .eq(SectionEntity::getStatus, expected)
+                        .set(SectionEntity::getStatus, target));
+    }
 
     @Insert(
             """
