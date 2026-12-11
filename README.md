@@ -25,6 +25,8 @@ docker compose up -d --build --wait
 - `deploy/postgres/schema/` 和 `deploy/postgres/demo/` 分别保存 PostgreSQL 建表脚本和演示样例数据。`deploy/dev/` 提供仅含 PostgreSQL 与 Redis 的本机开发中间件编排，`deploy/test/` 提供独立端口与数据卷的容器化测试/验收编排。Redis 保存各角色的刷新凭证。
 - [工作约定](AGENTS.md)说明文档权威来源与工程边界，[需求规格](docs/srs.md)说明业务行为和验收场景，[系统架构](docs/architecture.md)说明模块写入职责、数据关系与并发边界。[OpenAPI 契约](docs/openapi.yaml)来自运行中的后端，也可使用[交互式接口文档](http://localhost:8170/api/swagger-ui/index.html)。
 
+- [培养要求、已修课程与选课决策调研](docs/requirements/curriculum-and-enrollment-research.md)记录跨年级、跨专业的培养规则与三端走查结果，配套的[调研数据](docs/requirements/research-evidence/2026-12-11/)包含方案目录、教学班和修读样本。
+
 ## 开发与验证
 
 开发环境使用 Java 21、Maven 和 Node.js 24。可先启动仅含中间件的开发环境：
