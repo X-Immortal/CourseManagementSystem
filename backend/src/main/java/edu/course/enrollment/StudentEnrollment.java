@@ -28,6 +28,12 @@ class StudentEnrollment {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public FilterOptions filterOptions(long term) {
+        return new FilterOptions(
+                mapper.campuses(term), mapper.departments(term), mapper.categories(term));
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page search(long student, Search search) {
         var matches = mapper.search(student, search);
         return new Page(entries(student, search.termId(), matches.getRecords()), matches.getTotal());
@@ -55,23 +61,29 @@ class StudentEnrollment {
     private List<Entry> entries(long student, long term, List<Section> sections) {
         if (sections.isEmpty()) return List.of();
         var ids = sections.stream().map(Section::id).toList();
+        var courseIds = sections.stream().map(Section::courseId).distinct().toList();
         var meetings = meetingsBySection(ids);
         var alerts = alertsBySection(student, ids);
+        var prior = priorStudiesByCourse(student, term, courseIds);
         var profile = mapper.profile(student);
         var refs = mapper.references(student, term);
         var now = OffsetDateTime.now();
         return sections.stream()
                 .map(
-                        s ->
-                                new Entry(
-                                        s,
-                                        meetings.getOrDefault(s.id(), List.of()),
-                                        EnrollmentRules.check(
-                                                s,
-                                                profile,
-                                                refs,
-                                                alerts.getOrDefault(s.id(), List.of()),
-                                                now)))
+                        s -> {
+                            var history = prior.getOrDefault(s.courseId(), List.of());
+                            return new Entry(
+                                    s,
+                                    meetings.getOrDefault(s.id(), List.of()),
+                                    EnrollmentRules.check(
+                                            s,
+                                            profile,
+                                            refs,
+                                            alerts.getOrDefault(s.id(), List.of()),
+                                            history,
+                                            now),
+                                    history);
+                        })
                 .toList();
     }
 
@@ -108,6 +120,21 @@ class StudentEnrollment {
                                     row.firstPeriod(),
                                     row.lastPeriod(),
                                     row.weeks() == null ? List.of() : List.of(row.weeks())));
+        }
+        return result;
+    }
+
+    private Map<Long, List<PriorStudy>> priorStudiesByCourse(
+            long student, long term, List<Long> courseIds) {
+        var result = new HashMap<Long, List<PriorStudy>>();
+        for (var row : mapper.priorStudies(student, term, courseIds)) {
+            result.computeIfAbsent(row.courseId(), ignored -> new ArrayList<>())
+                    .add(
+                            new PriorStudy(
+                                    row.termId(),
+                                    row.termName(),
+                                    row.passed(),
+                                    row.recognition()));
         }
         return result;
     }

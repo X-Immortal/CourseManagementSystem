@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import edu.course.academic.EnrollmentSource;
+import edu.course.results.ResultModels.Recognition;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -30,8 +31,11 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
         public final String category;
         public final Long categoryId;
         public final Long courseId;
+        public final Integer week;
         public final Integer weekday;
         public final Integer period;
+        public final Integer firstPeriod;
+        public final Integer lastPeriod;
         public final boolean hideFull;
         public final boolean hideConflict;
 
@@ -46,8 +50,11 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
             this.category = clean(q.category());
             this.categoryId = q.categoryId();
             this.courseId = q.courseId();
+            this.week = q.week();
             this.weekday = q.weekday();
             this.period = q.period();
+            this.firstPeriod = q.firstPeriod();
+            this.lastPeriod = q.lastPeriod();
             this.hideFull = Boolean.TRUE.equals(q.hideFull());
             this.hideConflict = Boolean.TRUE.equals(q.hideConflict());
         }
@@ -79,6 +86,13 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
             int firstPeriod,
             int lastPeriod,
             Integer[] weeks) {}
+
+    record PriorStudyRow(
+            long courseId,
+            long termId,
+            String termName,
+            boolean passed,
+            Recognition recognition) {}
 
     default EnrollmentSource findActiveSource(long studentId, long sectionId) {
         var row =
@@ -135,6 +149,35 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
     List<MeetingRow> meetings(@Param("ids") List<Long> ids);
 
     List<AlertRow> alerts(@Param("student") long student, @Param("ids") List<Long> ids);
+
+    List<PriorStudyRow> priorStudies(
+            @Param("student") long student,
+            @Param("term") long term,
+            @Param("courseIds") List<Long> courseIds);
+
+    @Select(
+            """
+            SELECT DISTINCT s.campus FROM section s
+            WHERE s.term_id=#{term} AND s.status IN ('PUBLISHED','CLOSED')
+            ORDER BY s.campus
+            """)
+    List<String> campuses(long term);
+
+    @Select(
+            """
+            SELECT DISTINCT c.department FROM section s JOIN course c ON c.id=s.course_id
+            WHERE s.term_id=#{term} AND s.status IN ('PUBLISHED','CLOSED')
+            ORDER BY c.department
+            """)
+    List<String> departments(long term);
+
+    @Select(
+            """
+            SELECT DISTINCT c.category FROM section s JOIN course c ON c.id=s.course_id
+            WHERE s.term_id=#{term} AND s.status IN ('PUBLISHED','CLOSED')
+            ORDER BY c.category
+            """)
+    List<String> categories(long term);
 
     @Insert(
             """
