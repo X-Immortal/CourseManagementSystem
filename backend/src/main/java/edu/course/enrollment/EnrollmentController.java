@@ -29,6 +29,11 @@ class EnrollmentController {
         this.service = service;
     }
 
+    @GetMapping("/section-filters")
+    FilterOptions filterOptions(@RequestParam long termId) {
+        return service.filterOptions(termId);
+    }
+
     @GetMapping("/sections")
     Page search(
             @AuthenticationPrincipal Jwt jwt,

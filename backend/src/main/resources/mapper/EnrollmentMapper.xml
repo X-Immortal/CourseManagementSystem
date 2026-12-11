@@ -64,15 +64,24 @@
                       AND (completed.starts_on,completed.id) &lt;= (t.starts_on,t.id)
                 )
             </if>
-            <if test="q.weekday != null or q.period != null">
+            <if test="q.week != null or q.weekday != null or q.period != null or q.firstPeriod != null or q.lastPeriod != null">
                 AND EXISTS (
                     SELECT 1 FROM effective_meeting em
                     WHERE em.section_id=s.id
+                    <if test="q.week != null">
+                        AND em.week=#{q.week}
+                    </if>
                     <if test="q.weekday != null">
                         AND em.weekday=#{q.weekday}
                     </if>
                     <if test="q.period != null">
                         AND #{q.period} BETWEEN em.first_period AND em.last_period
+                    </if>
+                    <if test="q.firstPeriod != null">
+                        AND em.last_period &gt;= #{q.firstPeriod}
+                    </if>
+                    <if test="q.lastPeriod != null">
+                        AND em.first_period &lt;= #{q.lastPeriod}
                     </if>
                 )
             </if>
@@ -128,6 +137,20 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
+    </select>
+
+    <select id="priorStudies" resultType="edu.course.enrollment.EnrollmentMapper$PriorStudyRow">
+        SELECT r.course_id, r.term_id, r.term_name, r.passed, r.recognition
+        FROM recognized_result r
+        JOIN term rt ON rt.id=r.term_id
+        JOIN term current_term ON current_term.id=#{term}
+        WHERE r.student_id=#{student}
+          AND (rt.starts_on, rt.id) &lt; (current_term.starts_on, current_term.id)
+          AND r.course_id IN
+        <foreach collection="courseIds" item="courseId" open="(" separator="," close=")">
+            #{courseId}
+        </foreach>
+        ORDER BY rt.starts_on DESC, rt.id DESC, r.id DESC
     </select>
 
 </mapper>

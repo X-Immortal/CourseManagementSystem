@@ -3,8 +3,12 @@ package edu.course.enrollment;
 import edu.course.academic.EnrollmentSource;
 import edu.course.academic.SectionStatus;
 import edu.course.academic.TimeKind;
+import edu.course.results.ResultModels.Recognition;
 import edu.course.shared.AuditAction;
 
+import io.swagger.v3.oas.annotations.Parameter;
+
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
@@ -27,8 +31,11 @@ final class EnrollmentRecords {
             String category,
             @Positive Long categoryId,
             @Positive Long courseId,
+            @Min(1) @Max(32) Integer week,
             @Min(1) @Max(7) Integer weekday,
             @Min(1) @Max(12) Integer period,
+            @Min(1) @Max(12) Integer firstPeriod,
+            @Min(1) @Max(12) Integer lastPeriod,
             Boolean hideFull,
             Boolean hideConflict,
             @Min(1) Integer page,
@@ -39,6 +46,12 @@ final class EnrollmentRecords {
 
         int pageSize() {
             return size == null ? 10 : size;
+        }
+
+        @Parameter(hidden = true)
+        @AssertTrue(message = "结束节次不能小于开始节次")
+        public boolean isPeriodRangeValid() {
+            return firstPeriod == null || lastPeriod == null || lastPeriod >= firstPeriod;
         }
     }
 
@@ -110,10 +123,13 @@ final class EnrollmentRecords {
         CONFLICT,
         ASSIGNED,
         REQUIRED,
-        UNKNOWN_TIME
+        UNKNOWN_TIME,
+        PRIOR_PASSED
     }
 
     record Reason(ReasonKind kind, String message) {}
+
+    record PriorStudy(long termId, String termName, boolean passed, Recognition recognition) {}
 
     record Check(
             List<Reason> addBlocks,
@@ -121,7 +137,14 @@ final class EnrollmentRecords {
             List<Reason> warnings,
             List<ScheduleAlert> schedule) {}
 
-    record Entry(Section section, List<Meeting> meetings, Check check) {}
+    record Entry(
+            Section section,
+            List<Meeting> meetings,
+            Check check,
+            List<PriorStudy> priorStudies) {}
+
+    record FilterOptions(
+            List<String> campuses, List<String> departments, List<String> categories) {}
 
     record Page(List<Entry> items, long total) {}
 

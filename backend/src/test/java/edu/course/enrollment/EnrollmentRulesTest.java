@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import edu.course.academic.EnrollmentSource;
 import edu.course.academic.SectionStatus;
 import edu.course.academic.TimeKind;
+import edu.course.results.ResultModels.Recognition;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -137,6 +138,24 @@ class EnrollmentRulesTest {
     }
 
     @Test
+    void priorPassedStudyAddsWarningWithoutBlockingWhileFailedDoesNotWarn() {
+        fixture.priorStudies = List.of(new PriorStudy(1, "2025—2026 春季学期", false, Recognition.FAILED));
+        var failedCheck = fixture.check();
+        assertTrue(failedCheck.addBlocks().isEmpty());
+        assertTrue(failedCheck.dropBlocks().isEmpty());
+        assertTrue(failedCheck.warnings().isEmpty());
+
+        fixture.priorStudies = List.of(
+                new PriorStudy(2, "2026—2027 秋季学期", true, Recognition.REPEAT),
+                new PriorStudy(1, "2025—2026 春季学期", true, Recognition.COUNTED));
+        var passedCheck = fixture.check();
+        assertTrue(passedCheck.addBlocks().isEmpty());
+        assertTrue(passedCheck.dropBlocks().isEmpty());
+        assertEquals(List.of(PRIOR_PASSED), kinds(passedCheck.warnings()));
+        assertTrue(passedCheck.warnings().getFirst().message().contains("2026—2027 秋季学期、2025—2026 春季学期"));
+    }
+
+    @Test
     void independentBlocksAreRetainedTogether() {
         fixture.status = SectionStatus.CLOSED;
         fixture.closes = NOW;
@@ -172,12 +191,13 @@ class EnrollmentRulesTest {
         Student profile = new Student("软件工程", 2024);
         List<Reference> references = List.of();
         List<ScheduleAlert> schedule = List.of();
+        List<PriorStudy> priorStudies = List.of();
 
         Check check() {
             var section = new Section(1, 1, 10, "C10", "测试课程", BigDecimal.ONE, "学院", "选修", "",
                     "教师", "01", "校区", capacity, occupied, major, year, opens, closes, addDeadline,
                     dropDeadline, timeKind, status, source, "", "", "", null);
-            return EnrollmentRules.check(section, profile, references, schedule, NOW);
+            return EnrollmentRules.check(section, profile, references, schedule, priorStudies, NOW);
         }
     }
 }

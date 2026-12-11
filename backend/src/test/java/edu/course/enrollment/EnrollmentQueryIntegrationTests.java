@@ -111,6 +111,126 @@ class EnrollmentQueryIntegrationTests extends IntegrationSupport {
         assertThat(currentSchedule.valueStream().map(n -> n.path("section").path("id").asLong()).toList()).containsExactly(closed);
     }
 
+    @Test
+    void filterOptionsReturnDistinctVisibleTermValuesAndSupportWeekAndPeriodRanges() throws Exception {
+        long term = term(), otherTerm = term("2021-01-04");
+        long c1 = call(admin, "POST", "/admin/courses", Map.of("code", "OPT1-" + UUID.randomUUID(),
+                "name", "筛选课程一", "credits", 2, "department", "软件学院", "category", "专业核心",
+                "description", "一"), 200).asLong();
+        long c2 = call(admin, "POST", "/admin/courses", Map.of("code", "OPT2-" + UUID.randomUUID(),
+                "name", "筛选课程二", "credits", 2, "department", "文学院", "category", "通识选修",
+                "description", "二"), 200).asLong();
+        long hiddenCourse = call(admin, "POST", "/admin/courses", Map.of("code", "HID-" + UUID.randomUUID(),
+                "name", "隐藏课程", "credits", 2, "department", "草稿学院", "category", "草稿类别",
+                "description", "草稿与停开"), 200).asLong();
+
+        var f1 = new HashMap<>(sectionForm(term, c1, teacher, 10,
+                List.of(Map.of("weekday", 4, "firstPeriod", 5, "lastPeriod", 6, "weeks", List.of(15, 16), "room", "R1"))));
+        f1.put("campus", "鼓楼");
+        long published = call(admin, "POST", "/admin/sections", f1, 200).asLong();
+
+        var f2 = new HashMap<>(sectionForm(term, c2, teacher2, 10,
+                List.of(Map.of("weekday", 4, "firstPeriod", 7, "lastPeriod", 8, "weeks", List.of(16), "room", "R2"))));
+        f2.put("campus", "仙林");
+        long closed = call(admin, "POST", "/admin/sections", f2, 200).asLong();
+
+        var fDraft = new HashMap<>(sectionForm(term, hiddenCourse, teacher, 10, List.of()));
+        fDraft.put("campus", "草稿校区");
+        call(admin, "POST", "/admin/sections", fDraft, 200);
+
+        var fCancel = new HashMap<>(sectionForm(term, hiddenCourse, teacher2, 10, List.of()));
+        fCancel.put("campus", "停开校区");
+        long cancelled = call(admin, "POST", "/admin/sections", fCancel, 200).asLong();
+
+        var fOther = new HashMap<>(sectionForm(otherTerm, hiddenCourse, teacher, 10, List.of()));
+        fOther.put("campus", "他学期校区");
+        long otherPublished = call(admin, "POST", "/admin/sections", fOther, 200).asLong();
+
+        for (long id : List.of(published, closed, cancelled, otherPublished)) publish(id);
+        call(admin, "POST", "/admin/sections/" + closed + "/close", null, 204);
+        call(admin, "POST", "/admin/sections/" + cancelled + "/cancel", Map.of("reason", "停开"), 204);
+
+        var options = query(student, "/student/section-filters", Map.of("termId", term));
+        assertThat(options.path("campuses")).isEqualTo(json.valueToTree(List.of("仙林", "鼓楼")));
+        assertThat(options.path("departments")).isEqualTo(json.valueToTree(List.of("文学院", "软件学院")));
+        assertThat(options.path("categories")).isEqualTo(json.valueToTree(List.of("专业核心", "通识选修")));
+
+        assertThat(ids(search(term, Map.of("week", 16, "weekday", 4, "firstPeriod", 5, "lastPeriod", 8))))
+                .containsExactlyInAnyOrder(published, closed);
+        assertThat(ids(search(term, Map.of("week", 16, "weekday", 4, "firstPeriod", 7))))
+                .containsExactly(closed);
+        assertThat(ids(search(term, Map.of("week", 16, "weekday", 4, "lastPeriod", 6))))
+                .containsExactly(published);
+        assertThat(ids(search(term, Map.of("week", 15, "weekday", 4, "firstPeriod", 5, "lastPeriod", 8))))
+                .containsExactly(published);
+
+        long m1 = count("SELECT id FROM meeting WHERE section_id=?", published);
+        call(admin, "POST", "/admin/changes", Map.of("meetingId", m1, "weeks", List.of(16), "kind", "CANCEL",
+                "reason", "第 16 周停课"), 201);
+        assertThat(ids(search(term, Map.of("week", 16, "weekday", 4, "firstPeriod", 5, "lastPeriod", 6)))).isEmpty();
+        assertThat(ids(search(term, Map.of("week", 15, "weekday", 4, "firstPeriod", 5, "lastPeriod", 6))))
+                .containsExactly(published);
+
+        var invalid = raw(student, "GET",
+                "/student/sections?termId=" + term + "&firstPeriod=8&lastPeriod=5", null);
+        assertStatus(invalid, 400);
+    }
+
+    @Test
+    void candidateEntriesExposeConfirmedPriorStudiesAndWarnOnlyWhenPreviouslyPassed() throws Exception {
+        long earlier = term("2020-01-06"), current = term("2021-01-04");
+        long passedCourse = course(), failedCourse = course(), unconfirmedCourse = course();
+
+        long earlierPassed = section(earlier, passedCourse, teacher, 5, List.of());
+        long earlierUnconfirmed = section(earlier, unconfirmedCourse, teacher, 5, List.of());
+        long currentPassed = section(current, passedCourse, teacher, 5, List.of());
+        long currentFailed = section(current, failedCourse, teacher2, 5, List.of());
+        long currentUnconfirmed = section(current, unconfirmedCourse, teacher2, 5, List.of());
+        for (long id : List.of(earlierPassed, earlierUnconfirmed, currentPassed, currentFailed, currentUnconfirmed))
+            publish(id);
+
+        enroll(student, earlierUnconfirmed);
+        call(teacher, "PUT",
+                "/teacher/results/sections/" + earlierUnconfirmed + "/students/" + student.id(),
+                Map.of("score", 90, "passed", true), 200);
+        call(teacher, "POST",
+                "/teacher/results/sections/" + earlierUnconfirmed + "/students/" + student.id() + "/submit",
+                Map.of("score", 90, "passed", true), 200);
+
+        call(admin, "POST", "/admin/results", Map.of("studentId", student.id(), "termId", earlier,
+                "courseId", passedCourse, "grade", Map.of("score", 88, "passed", true)), 200);
+        call(admin, "POST", "/admin/results", Map.of("studentId", student.id(), "termId", earlier,
+                "courseId", failedCourse, "grade", Map.of("score", 52, "passed", false)), 200);
+
+        var passedDetail = call(student, "GET", "/student/sections/" + currentPassed, null, 200);
+        assertThat(passedDetail.path("priorStudies").size()).isEqualTo(1);
+        assertThat(passedDetail.path("priorStudies").get(0).path("termId").asLong()).isEqualTo(earlier);
+        assertThat(passedDetail.path("priorStudies").get(0).path("passed").asBoolean()).isTrue();
+        assertThat(passedDetail.path("check").path("addBlocks").size()).isZero();
+        assertThat(passedDetail.path("check").path("warnings").valueStream()
+                .map(w -> w.path("kind").asText()).toList()).contains("PRIOR_PASSED");
+        enroll(student, currentPassed);
+
+        var failedDetail = call(student, "GET", "/student/sections/" + currentFailed, null, 200);
+        assertThat(failedDetail.path("priorStudies").size()).isEqualTo(1);
+        assertThat(failedDetail.path("priorStudies").get(0).path("passed").asBoolean()).isFalse();
+        assertThat(failedDetail.path("priorStudies").get(0).path("recognition").asText()).isEqualTo("FAILED");
+        assertThat(failedDetail.path("check").path("warnings").valueStream()
+                .map(w -> w.path("kind").asText()).toList()).doesNotContain("PRIOR_PASSED");
+
+        var unconfirmedDetail = call(student, "GET", "/student/sections/" + currentUnconfirmed, null, 200);
+        assertThat(unconfirmedDetail.path("priorStudies").size()).isZero();
+        assertThat(unconfirmedDetail.path("check").path("warnings").valueStream()
+                .map(w -> w.path("kind").asText()).toList()).doesNotContain("PRIOR_PASSED");
+
+        var earlierSelf = call(student, "GET", "/student/sections/" + earlierPassed, null, 200);
+        assertThat(earlierSelf.path("priorStudies").size()).isZero();
+
+        var searchItem = search(current, Map.of("courseId", passedCourse)).path("items").get(0);
+        assertThat(searchItem.path("priorStudies").size()).isEqualTo(1);
+        assertThat(searchItem.path("priorStudies").get(0).path("termId").asLong()).isEqualTo(earlier);
+    }
+
     private JsonNode search(long term, Map<String, ?> filters) throws Exception {
         var parameters = new HashMap<String, Object>(filters);
         parameters.put("termId", term);

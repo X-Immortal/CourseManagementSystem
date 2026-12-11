@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 final class EnrollmentRules {
     private EnrollmentRules() {}
@@ -20,6 +21,16 @@ final class EnrollmentRules {
             Student profile,
             List<Reference> official,
             List<ScheduleAlert> schedule,
+            OffsetDateTime now) {
+        return check(s, profile, official, schedule, List.of(), now);
+    }
+
+    static Check check(
+            Section s,
+            Student profile,
+            List<Reference> official,
+            List<ScheduleAlert> schedule,
+            List<PriorStudy> priorStudies,
             OffsetDateTime now) {
         var add = new ArrayList<Reason>();
         var drop = new ArrayList<Reason>();
@@ -48,6 +59,17 @@ final class EnrollmentRules {
         }
         if (s.timeKind() != TimeKind.FIXED)
             warnings.add(new Reason(UNKNOWN_TIME, "本班无固定时间，无法自动校验上课冲突"));
+        String passedTerms =
+                priorStudies.stream()
+                        .filter(PriorStudy::passed)
+                        .map(PriorStudy::termName)
+                        .distinct()
+                        .collect(Collectors.joining("、"));
+        if (!passedTerms.isEmpty())
+            warnings.add(
+                    new Reason(
+                            PRIOR_PASSED,
+                            "曾在 " + passedTerms + " 通过本课程，再次通过将按重复修读计入待认定"));
         if (schedule.stream().anyMatch(a -> a.kind() == ScheduleKind.CONFLICT))
             add.add(new Reason(CONFLICT, "与正式课表存在时间冲突"));
         return new Check(add, drop, warnings, schedule);
