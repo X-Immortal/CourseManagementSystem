@@ -4,10 +4,12 @@
 
 ## 文档导航
 
-- [需求规格](docs/srs.md)：三端业务行为、规则边界与验收场景。
+- [需求规格](docs/srs.md)：三端业务行为、规则边界、真实数据基线与验收场景。
 - [系统架构](docs/architecture.md)：运行拓扑、模块写入所有权、并发锁与事务设计。
+- [培养要求规则、进度核算与真实数据基线设计](docs/curriculum-and-progress-design.md)：培养要求结构化模型、进度递归核算算法、学生端决策交互、教务端最小维护边界及真实数据迁移规范。
 - [OpenAPI 契约](docs/openapi.yaml)：由运行中的后端导出，也可访问本地 Swagger UI（`/api/swagger-ui/index.html`）。
-- [项目说明](README.md)：演示账号、端口说明与本地启动方式。
+- [项目说明](README.md)：启动方式、端口说明与验证入口。
+- [培养要求、已修课程与选课决策调研](docs/requirements/curriculum-and-enrollment-research.md)：跨年级、跨专业培养方案与修读样本取证依据。
 - [初步需求与现有系统调研](docs/requirements/initial-requirements.md)：保留原始调研依据与证据索引，供追溯需求来源。
 
 ## 架构与模块边界
