@@ -11,7 +11,8 @@ function addCourse() {
     model.value.courses.push({
       courseId: course.id,
       required: false,
-      credits: course.credits,
+      creditOverride: null,
+      countsTowardTotal: true,
       ruleNote: '按目录学分认定',
     });
 }
@@ -42,16 +43,39 @@ function addCourse() {
           style="width: 110px"
         />
       </div>
+      <div class="field">
+        <span>子路径组合</span>
+        <el-select v-model="model.choiceMode" aria-label="子路径组合" style="width: 120px">
+          <el-option value="ALL" label="全部满足" />
+          <el-option value="CHOOSE_K" label="多选一" />
+        </el-select>
+      </div>
+      <div v-if="model.choiceMode === 'CHOOSE_K'" class="field">
+        <span>最少完成子路径数</span>
+        <el-input-number
+          v-model="model.minSubgroups"
+          :min="1"
+          :precision="0"
+          :controls="false"
+          style="width: 100px"
+        />
+      </div>
+      <div class="field">
+        <span>要求级别</span>
+        <el-select v-model="model.requirementLevel" aria-label="要求级别" style="width: 150px">
+          <el-option value="GRADUATION" label="毕业必达" />
+          <el-option value="ADVISORY" label="附加参考目标" />
+        </el-select>
+      </div>
       <div class="field"><span>备注</span><el-input v-model="model.notes" /></div>
     </div>
+    <p v-if="model.rules?.length" class="rule-note">
+      此节点含 {{ model.rules.length }} 条动态匹配规则，使用下方“结构化导入/导出”维护。
+    </p>
     <div v-for="(c, i) in model.courses" :key="i" class="pool-row">
       <div class="field">
         <span>课程</span>
-        <el-select
-          v-model="c.courseId"
-          style="width: 240px"
-          @change="c.credits = catalog.find((x) => x.id === c.courseId)?.credits ?? 0"
-        >
+        <el-select v-model="c.courseId" style="width: 240px">
           <el-option
             v-for="item in catalog"
             :key="item.id"
@@ -61,17 +85,19 @@ function addCourse() {
         </el-select>
       </div>
       <div class="field">
-        <span>认定学分</span>
+        <span>认定学分（留空按目录）</span>
         <el-input-number
-          v-model="c.credits"
+          v-model="c.creditOverride"
           :min="0"
           :precision="2"
           :controls="false"
-          style="width: 100px"
+          placeholder="按目录学分"
+          style="width: 130px"
         />
       </div>
-      <div class="field"><span>认定依据</span><el-input v-model="c.ruleNote" required /></div>
+      <div class="field"><span>认定依据</span><el-input v-model="c.ruleNote" /></div>
       <el-checkbox v-model="c.required">必选</el-checkbox>
+      <el-checkbox v-model="c.countsTowardTotal">计入毕业总学分</el-checkbox>
       <el-button size="small" @click="model.courses.splice(i, 1)">移出课程池</el-button>
     </div>
     <div class="tools">
@@ -109,5 +135,9 @@ fieldset {
 .field {
   display: grid;
   gap: 3px;
+}
+.rule-note {
+  color: var(--cms-text-secondary);
+  font-size: 13px;
 }
 </style>

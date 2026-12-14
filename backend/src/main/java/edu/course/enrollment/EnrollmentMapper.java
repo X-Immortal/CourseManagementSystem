@@ -8,7 +8,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import edu.course.academic.EnrollmentSource;
-import edu.course.results.ResultModels.Recognition;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -38,8 +37,9 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
         public final Integer lastPeriod;
         public final boolean hideFull;
         public final boolean hideConflict;
+        public final List<Long> categoryCourseIds;
 
-        SearchFilter(Search q) {
+        SearchFilter(Search q, List<Long> categoryCourseIds) {
             this.termId = q.termId();
             this.keyword = clean(q.keyword());
             this.code = clean(q.code());
@@ -57,6 +57,7 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
             this.lastPeriod = q.lastPeriod();
             this.hideFull = Boolean.TRUE.equals(q.hideFull());
             this.hideConflict = Boolean.TRUE.equals(q.hideConflict());
+            this.categoryCourseIds = categoryCourseIds;
         }
 
         private static String clean(String value) {
@@ -91,8 +92,7 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
             long courseId,
             long termId,
             String termName,
-            boolean passed,
-            Recognition recognition) {}
+            boolean passed) {}
 
     default EnrollmentSource findActiveSource(long studentId, long sectionId) {
         var row =
@@ -116,9 +116,10 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
                         .set(EnrollmentEntity::getUpdatedAt, OffsetDateTime.now()));
     }
 
-    default IPage<Section> search(long student, Search q) {
+    default IPage<Section> search(long student, Search q, List<Long> categoryCourseIds) {
         return searchSections(
-                Page.of(q.pageNumber(), q.pageSize()), student, new SearchFilter(q));
+                Page.of(q.pageNumber(), q.pageSize()), student,
+                new SearchFilter(q, categoryCourseIds));
     }
 
     IPage<Section> searchSections(
@@ -138,13 +139,6 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
             WHERE e.student_id=#{student} AND e.active AND s.term_id=#{term}
             """)
     List<Reference> references(@Param("student") long student, @Param("term") long term);
-
-    @Select(
-            """
-            SELECT category_id AS id,category_name AS name FROM student_program_gap
-            WHERE student_id=#{student} AND term_id=#{term} ORDER BY category_name,category_id
-            """)
-    List<Category> gaps(@Param("student") long student, @Param("term") long term);
 
     List<MeetingRow> meetings(@Param("ids") List<Long> ids);
 

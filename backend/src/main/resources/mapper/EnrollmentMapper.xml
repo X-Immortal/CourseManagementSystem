@@ -51,18 +51,15 @@
                 AND c.id=#{q.courseId}
             </if>
             <if test="q.categoryId != null">
-                AND EXISTS (
-                    SELECT 1 FROM program_category_courses pc
-                    JOIN student_program_gap g ON g.category_id=pc.category_id
-                    WHERE pc.course_id=c.id AND pc.category_id=#{q.categoryId}
-                      AND g.student_id=#{student} AND g.term_id=#{q.termId}
-                )
-                AND NOT EXISTS (
-                    SELECT 1 FROM recognized_result r
-                    JOIN term completed ON completed.id=r.term_id
-                    WHERE r.student_id=#{student} AND r.course_id=c.id AND r.recognition='COUNTED'
-                      AND (completed.starts_on,completed.id) &lt;= (t.starts_on,t.id)
-                )
+                <choose>
+                    <when test="q.categoryCourseIds != null and q.categoryCourseIds.size() > 0">
+                        AND c.id IN
+                        <foreach collection="q.categoryCourseIds" item="courseId" open="(" separator="," close=")">
+                            #{courseId}
+                        </foreach>
+                    </when>
+                    <otherwise>AND false</otherwise>
+                </choose>
             </if>
             <if test="q.week != null or q.weekday != null or q.period != null or q.firstPeriod != null or q.lastPeriod != null">
                 AND EXISTS (
@@ -140,11 +137,11 @@
     </select>
 
     <select id="priorStudies" resultType="edu.course.enrollment.EnrollmentMapper$PriorStudyRow">
-        SELECT r.course_id, r.term_id, r.term_name, r.passed, r.recognition
-        FROM recognized_result r
+        SELECT r.course_id, r.term_id, r.term_name, r.passed
+        FROM course_result r
         JOIN term rt ON rt.id=r.term_id
         JOIN term current_term ON current_term.id=#{term}
-        WHERE r.student_id=#{student}
+        WHERE r.student_id=#{student} AND r.status='CONFIRMED'
           AND (rt.starts_on, rt.id) &lt; (current_term.starts_on, current_term.id)
           AND r.course_id IN
         <foreach collection="courseIds" item="courseId" open="(" separator="," close=")">

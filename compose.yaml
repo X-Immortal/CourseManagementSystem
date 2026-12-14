@@ -15,11 +15,7 @@ services:
       - ./deploy/postgres/schema/12-teaching-changes.sql:/docker-entrypoint-initdb.d/12-teaching-changes.sql:ro
       - ./deploy/postgres/schema/16-enrollment.sql:/docker-entrypoint-initdb.d/13-enrollment.sql:ro
       - ./deploy/postgres/schema/20-program-results.sql:/docker-entrypoint-initdb.d/14-program-results.sql:ro
-      - ./deploy/postgres/demo/02-demo-accounts.sql:/docker-entrypoint-initdb.d/20-demo-accounts.sql:ro
-      - ./deploy/postgres/demo/11-demo-catalog.sql:/docker-entrypoint-initdb.d/21-demo-catalog.sql:ro
-      - ./deploy/postgres/demo/13-demo-changes.sql:/docker-entrypoint-initdb.d/22-demo-changes.sql:ro
-      - ./deploy/postgres/demo/16-demo-required-enrollment.sql:/docker-entrypoint-initdb.d/23-demo-required-enrollment.sql:ro
-      - ./deploy/postgres/demo/21-demo-progress.sql:/docker-entrypoint-initdb.d/24-demo-progress.sql:ro
+      - ./deploy/postgres/seed/seed.sql:/docker-entrypoint-initdb.d/20-seed.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 3s

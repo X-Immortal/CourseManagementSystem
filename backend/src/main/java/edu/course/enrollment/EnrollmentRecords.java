@@ -3,7 +3,7 @@ package edu.course.enrollment;
 import edu.course.academic.EnrollmentSource;
 import edu.course.academic.SectionStatus;
 import edu.course.academic.TimeKind;
-import edu.course.results.ResultModels.Recognition;
+import edu.course.program.ProgramModels.Attribution;
 import edu.course.shared.AuditAction;
 
 import io.swagger.v3.oas.annotations.Parameter;
@@ -129,7 +129,7 @@ final class EnrollmentRecords {
 
     record Reason(ReasonKind kind, String message) {}
 
-    record PriorStudy(long termId, String termName, boolean passed, Recognition recognition) {}
+    record PriorStudy(long termId, String termName, boolean passed) {}
 
     record Check(
             List<Reason> addBlocks,
@@ -141,7 +141,8 @@ final class EnrollmentRecords {
             Section section,
             List<Meeting> meetings,
             Check check,
-            List<PriorStudy> priorStudies) {}
+            List<PriorStudy> priorStudies,
+            List<Attribution> attributions) {}
 
     record FilterOptions(
             List<String> campuses, List<String> departments, List<String> categories) {}

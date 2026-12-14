@@ -17,4 +17,7 @@ public class ProgramCategoryEntity {
     public BigDecimal minCredits;
     public Integer minCourses;
     public String notes;
+    public String choiceMode;
+    public Integer minSubgroups;
+    public String requirementLevel;
 }

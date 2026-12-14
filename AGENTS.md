@@ -20,7 +20,7 @@
 - **容器与配置**：
   - `compose.yaml` 提供根目录本地演示环境（`8170`）；`deploy/dev/` 仅起 PostgreSQL 与 Redis 供宿主机热调试；`deploy/test/` 提供独立端口（`8171`）与独立卷的验收编排。
   - 前端 Nginx 容器仅负责静态资源托管与前端路由回退；`/api/` 反向代理统一由入口 `nginx` 容器处理。
-  - 数据库脚本分为 `deploy/postgres/schema/`（建表与视图函数）与 `deploy/postgres/demo/`（演示数据）。
+  - 数据库脚本分为 `deploy/postgres/schema/`（建表与视图函数）与 `deploy/postgres/seed/`（真实脱敏种子及其生成脚本；`seed.sql` 由 `generate.mjs` 生成）。
   - 主配置 `backend/src/main/resources/application.yml` 自动导入可选的 `application-local.yml`（已忽略并在打包/镜像构建时排除）。
 
 ## 验证命令

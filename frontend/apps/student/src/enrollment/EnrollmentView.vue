@@ -22,6 +22,7 @@ const {
   items,
   official,
   gaps,
+  filterOptions,
   page,
   size,
   total,
@@ -49,26 +50,43 @@ const {
   reconcile,
 } = useEnrollment();
 const more: {
-  key: keyof Pick<Search, 'code' | 'name' | 'teacher' | 'campus' | 'department' | 'category'>;
+  key: keyof Pick<Search, 'code' | 'name' | 'teacher'>;
   label: string;
 }[] = [
   { key: 'code', label: '课程号' },
   { key: 'name', label: '课程名' },
   { key: 'teacher', label: '教师' },
-  { key: 'campus', label: '校区' },
-  { key: 'department', label: '开课单位' },
-  { key: 'category', label: '课程类别' },
 ];
 const advancedCount = computed(
   () =>
     [
       ...more.map((field) => filters[field.key]),
+      filters.campus,
+      filters.department,
+      filters.category,
       filters.categoryId,
+      filters.week,
       filters.weekday,
       filters.period,
+      filters.firstPeriod,
+      filters.lastPeriod,
     ].filter(Boolean).length,
 );
 const gapName = computed(() => gaps.value.find((g) => String(g.id) === filters.categoryId)?.name);
+function attributionText(e: Entry) {
+  if (!e.attributions?.length) return '未匹配当前培养方案';
+  return e.attributions
+    .map(
+      (a) =>
+        `${a.categoryPath}（${a.matchSource === 'POOL' ? '课程池' : a.matchSource === 'RULE' ? '匹配规则' : '人工认定'}，认定 ${a.recognizedCredits ?? '—'} 学分${a.countsTowardTotal ? '' : '，仅满足条件'}）`,
+    )
+    .join('；');
+}
+function priorText(e: Entry) {
+  return (e.priorStudies ?? [])
+    .map((p) => `${p.termName}${p.passed ? '已通过' : '未通过'}`)
+    .join('；');
+}
 function blocks(e: Entry) {
   return e.section.source ? e.check.dropBlocks : e.check.addBlocks;
 }
@@ -149,6 +167,27 @@ const confirmVisible = computed({
             <el-input v-model="filters[field.key]" :placeholder="'全部' + field.label" />
           </div>
           <div class="en-field">
+            <span>校区</span>
+            <el-select v-model="filters.campus" aria-label="校区" filterable clearable>
+              <el-option value="" label="全部校区" />
+              <el-option v-for="v in filterOptions.campuses" :key="v" :value="v" :label="v" />
+            </el-select>
+          </div>
+          <div class="en-field">
+            <span>开课单位</span>
+            <el-select v-model="filters.department" aria-label="开课单位" filterable clearable>
+              <el-option value="" label="全部单位" />
+              <el-option v-for="v in filterOptions.departments" :key="v" :value="v" :label="v" />
+            </el-select>
+          </div>
+          <div class="en-field">
+            <span>课程类别</span>
+            <el-select v-model="filters.category" aria-label="课程类别" filterable clearable>
+              <el-option value="" label="全部类别" />
+              <el-option v-for="v in filterOptions.categories" :key="v" :value="v" :label="v" />
+            </el-select>
+          </div>
+          <div class="en-field">
             <span>培养缺口</span>
             <el-select v-model="filters.categoryId" aria-label="培养缺口">
               <el-option value="" label="全部类别" />
@@ -168,9 +207,35 @@ const confirmVisible = computed({
             </el-select>
           </div>
           <div class="en-field">
+            <span>周次</span>
+            <el-select v-model="filters.week" aria-label="周次">
+              <el-option value="" label="全部周次" />
+              <el-option
+                v-for="w in term?.weekCount ?? 18"
+                :key="w"
+                :value="String(w)"
+                :label="`第 ${w} 周`"
+              />
+            </el-select>
+          </div>
+          <div class="en-field">
             <span>节次</span>
             <el-select v-model="filters.period" aria-label="节次">
               <el-option value="" label="全部节次" />
+              <el-option v-for="p in 12" :key="p" :value="String(p)" :label="`第 ${p} 节`" />
+            </el-select>
+          </div>
+          <div class="en-field">
+            <span>起始节次</span>
+            <el-select v-model="filters.firstPeriod" aria-label="起始节次">
+              <el-option value="" label="不限" />
+              <el-option v-for="p in 12" :key="p" :value="String(p)" :label="`第 ${p} 节`" />
+            </el-select>
+          </div>
+          <div class="en-field">
+            <span>结束节次</span>
+            <el-select v-model="filters.lastPeriod" aria-label="结束节次">
+              <el-option value="" label="不限" />
               <el-option v-for="p in 12" :key="p" :value="String(p)" :label="`第 ${p} 节`" />
             </el-select>
           </div>
@@ -221,6 +286,8 @@ const confirmVisible = computed({
           >
         </p>
         <p>{{ scheduleOf(e) }}</p>
+        <p class="en-muted">培养归属 · {{ attributionText(e) }}</p>
+        <p v-if="e.priorStudies?.length" class="en-muted">既往修读 · {{ priorText(e) }}</p>
         <p class="en-muted">考核 · {{ e.section.assessment || '待发布' }}</p>
         <RuleMessages :entry="e" />
         <div class="en-actions">

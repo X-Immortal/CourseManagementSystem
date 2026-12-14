@@ -92,6 +92,22 @@ export interface Entry {
     warnings: Reason[];
     schedule: ScheduleAlert[];
   };
+  priorStudies?: { termId: number; termName: string; passed: boolean }[];
+  attributions?: Attribution[];
+}
+export interface Attribution {
+  categoryId: number;
+  categoryPath: string;
+  matchSource: 'POOL' | 'RULE' | 'MANUAL';
+  recognizedCredits: number | null;
+  countsTowardTotal: boolean;
+  ruleNote: string;
+  catalogCredits: number;
+}
+export interface FilterOptions {
+  campuses: string[];
+  departments: string[];
+  categories: string[];
 }
 export interface Notice {
   id: number;
@@ -135,8 +151,11 @@ export interface Search {
   category: string;
   categoryId: string;
   courseId: string;
+  week: string;
   weekday: string;
   period: string;
+  firstPeriod: string;
+  lastPeriod: string;
   hideFull: boolean;
   hideConflict: boolean;
 }

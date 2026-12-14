@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import edu.course.program.ProgramModels.Attribution;
+import edu.course.progress.ProgressModels.Snapshot;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -36,19 +37,59 @@ interface CourseResultMapper extends BaseMapper<CourseResultEntity> {
     }
 
     default void recognize(
-            long id, Attribution rule, BigDecimal credits, String note, String pending) {
+            long id,
+            Long versionId,
+            String versionCode,
+            Long categoryId,
+            String categoryPath,
+            BigDecimal recognizedCredits,
+            String ruleNote,
+            String pendingReason,
+            Long manualCategoryId,
+            BigDecimal manualCredits,
+            String manualRuleNote) {
         update(
                 null,
                 Wrappers.<CourseResultEntity>lambdaUpdate()
                         .eq(CourseResultEntity::getId, id)
-                        .set(CourseResultEntity::getVersionId, rule.versionId())
-                        .set(CourseResultEntity::getVersionCode, rule.versionCode())
-                        .set(CourseResultEntity::getCategoryId, rule.categoryId())
-                        .set(CourseResultEntity::getCategoryPath, rule.categoryPath())
-                        .set(CourseResultEntity::getRecognizedCredits, credits)
-                        .set(CourseResultEntity::getRuleNote, note)
-                        .set(CourseResultEntity::getPendingReason, pending));
+                        .set(CourseResultEntity::getVersionId, versionId)
+                        .set(CourseResultEntity::getVersionCode, versionCode)
+                        .set(CourseResultEntity::getCategoryId, categoryId)
+                        .set(CourseResultEntity::getCategoryPath, categoryPath)
+                        .set(CourseResultEntity::getRecognizedCredits, recognizedCredits)
+                        .set(CourseResultEntity::getRuleNote, ruleNote)
+                        .set(CourseResultEntity::getPendingReason, pendingReason)
+                        .set(CourseResultEntity::getManualCategoryId, manualCategoryId)
+                        .set(CourseResultEntity::getManualCredits, manualCredits)
+                        .set(CourseResultEntity::getManualRuleNote, manualRuleNote));
     }
+
+    @Select(
+            """
+            SELECT id,manual_category_id,manual_credits,manual_rule_note,pending_reason
+            FROM course_result WHERE id=#{id}
+            """)
+    ManualRow manual(long id);
+
+    @Insert(
+            """
+            INSERT INTO result_recognition_snapshot(result_id,version_id,version_code,category_id,
+                category_path,match_source,recognized_credits,counts_toward_total,rule_note)
+            VALUES(#{result},#{s.versionId},#{s.versionCode},#{s.categoryId},#{s.categoryPath},
+                #{s.matchSource},#{s.recognizedCredits},#{s.countsTowardTotal},#{s.ruleNote})
+            """)
+    int insertSnapshot(@Param("result") long result, @Param("s") Snapshot snapshot);
+
+    @org.apache.ibatis.annotations.Delete(
+            "DELETE FROM result_recognition_snapshot WHERE result_id=#{result}")
+    int clearSnapshots(long result);
+
+    record ManualRow(
+            long id,
+            Long manualCategoryId,
+            BigDecimal manualCredits,
+            String manualRuleNote,
+            String pendingReason) {}
 
     default void sendBack(long id, String reason) {
         update(
@@ -125,10 +166,27 @@ interface CourseResultMapper extends BaseMapper<CourseResultEntity> {
     @Select("SELECT to_jsonb(r)::text FROM course_result r WHERE id=#{id}")
     String snapshot(long id);
 
+    @Select(
+            """
+            SELECT (to_jsonb(r) || jsonb_build_object('snapshots',
+                coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id)
+                          FROM result_recognition_snapshot s WHERE s.result_id=r.id), '[]'::jsonb)))::text
+            FROM course_result r WHERE r.id=#{id}
+            """)
+    String snapshotWithSnapshots(long id);
+
+    @Select(
+            """
+            SELECT id,version_id,version_code,category_id,category_path,match_source,
+                   recognized_credits,counts_toward_total,rule_note
+            FROM result_recognition_snapshot WHERE result_id=#{result} ORDER BY id
+            """)
+    List<Snapshot> snapshotsForResult(long result);
+
     @Insert(
             """
             INSERT INTO result_correction(result_id,before_value,after_value,reason,corrected_by,corrected_name)
-            SELECT r.id,#{before}::jsonb,to_jsonb(r),#{reason},u.id,u.display_name
+            SELECT r.id,#{before}::jsonb,#{after}::jsonb,#{reason},u.id,u.display_name
             FROM course_result r JOIN app_user u ON u.id=#{admin}
             WHERE r.id=#{id}
             """)
@@ -136,6 +194,7 @@ interface CourseResultMapper extends BaseMapper<CourseResultEntity> {
             @Param("id") long id,
             @Param("admin") long admin,
             @Param("before") String before,
+            @Param("after") String after,
             @Param("reason") String reason);
 
     @Select(

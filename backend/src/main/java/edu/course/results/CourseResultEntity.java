@@ -35,6 +35,9 @@ public class CourseResultEntity {
     public BigDecimal recognizedCredits;
     public String ruleNote;
     public String pendingReason;
+    public Long manualCategoryId;
+    public BigDecimal manualCredits;
+    public String manualRuleNote;
     public Long confirmedBy;
     public String confirmedName;
     public OffsetDateTime confirmedAt;
@@ -93,5 +96,17 @@ public class CourseResultEntity {
 
     public String getPendingReason() {
         return pendingReason;
+    }
+
+    public Long getManualCategoryId() {
+        return manualCategoryId;
+    }
+
+    public BigDecimal getManualCredits() {
+        return manualCredits;
+    }
+
+    public String getManualRuleNote() {
+        return manualRuleNote;
     }
 }

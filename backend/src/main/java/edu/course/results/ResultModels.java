@@ -16,14 +16,6 @@ public final class ResultModels {
         CONFIRMED
     }
 
-    public enum Recognition {
-        COUNTED,
-        REPEAT,
-        UNASSIGNED,
-        OTHER_VERSION,
-        FAILED
-    }
-
     public record Grade(
             @DecimalMin("0") @DecimalMax("100") @Digits(integer = 3, fraction = 2) BigDecimal score,
             @Size(max = 40) String gradeLabel,
@@ -39,10 +31,21 @@ public final class ResultModels {
     }
 
     public record Decision(
-            Long categoryId,
-            @PositiveOrZero @Digits(integer = 3, fraction = 2) BigDecimal credits,
-            @Size(max = 600) String ruleNote,
-            @Size(max = 600) String pendingReason) {}
+            Long manualCategoryId,
+            @PositiveOrZero @Digits(integer = 3, fraction = 2) BigDecimal manualCredits,
+            @Size(max = 600) String manualRuleNote,
+            @Size(max = 600) String pendingReason) {
+        @AssertTrue(message = "人工认定必须填写规则依据")
+        public boolean isManualNoteValid() {
+            return (manualCategoryId == null && manualCredits == null)
+                    || (manualRuleNote != null && !manualRuleNote.isBlank());
+        }
+
+        @AssertTrue(message = "人工认定学分必须指定要求节点")
+        public boolean isManualCategoryValid() {
+            return manualCredits == null || manualCategoryId != null;
+        }
+    }
 
     public record Register(
             @Positive long studentId,

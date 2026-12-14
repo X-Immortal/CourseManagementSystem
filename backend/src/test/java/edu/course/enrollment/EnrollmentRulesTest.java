@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import edu.course.academic.EnrollmentSource;
 import edu.course.academic.SectionStatus;
 import edu.course.academic.TimeKind;
-import edu.course.results.ResultModels.Recognition;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -139,15 +138,15 @@ class EnrollmentRulesTest {
 
     @Test
     void priorPassedStudyAddsWarningWithoutBlockingWhileFailedDoesNotWarn() {
-        fixture.priorStudies = List.of(new PriorStudy(1, "2025—2026 春季学期", false, Recognition.FAILED));
+        fixture.priorStudies = List.of(new PriorStudy(1, "2025—2026 春季学期", false));
         var failedCheck = fixture.check();
         assertTrue(failedCheck.addBlocks().isEmpty());
         assertTrue(failedCheck.dropBlocks().isEmpty());
         assertTrue(failedCheck.warnings().isEmpty());
 
         fixture.priorStudies = List.of(
-                new PriorStudy(2, "2026—2027 秋季学期", true, Recognition.REPEAT),
-                new PriorStudy(1, "2025—2026 春季学期", true, Recognition.COUNTED));
+                new PriorStudy(2, "2026—2027 秋季学期", true),
+                new PriorStudy(1, "2025—2026 春季学期", true));
         var passedCheck = fixture.check();
         assertTrue(passedCheck.addBlocks().isEmpty());
         assertTrue(passedCheck.dropBlocks().isEmpty());
