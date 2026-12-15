@@ -110,6 +110,8 @@ class SecurityConfiguration {
                         a ->
                                 a.requestMatchers(
                                                 "/auth/**",
+                                                "/school-sync/auth/**",
+                                                "/school-sync/cas/**",
                                                 "/actuator/health",
                                                 "/v3/api-docs/**",
                                                 "/v3/api-docs.yaml",

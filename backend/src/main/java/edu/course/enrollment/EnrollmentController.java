@@ -51,6 +51,12 @@ class EnrollmentController {
         return service.gaps(Actor.id(jwt), termId);
     }
 
+    @GetMapping("/recommendations")
+    RecommendationResponse recommendations(
+            @AuthenticationPrincipal Jwt jwt, @RequestParam long termId) {
+        return service.recommendations(Actor.id(jwt), termId);
+    }
+
     @GetMapping("/enrollments")
     List<Entry> official(@AuthenticationPrincipal Jwt jwt, @RequestParam long termId) {
         return service.official(Actor.id(jwt), termId);

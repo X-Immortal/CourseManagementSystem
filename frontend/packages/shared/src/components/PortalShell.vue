@@ -6,6 +6,7 @@ import type { PortalAuthModule } from '../stores/auth';
 import type { PortalRouteDefinition } from '../types/auth';
 import { providePortal } from '../workspace/usePortal';
 import { apiErrorMessage } from '../http/client';
+import SchoolSyncBar from '../school/SchoolSyncBar.vue';
 
 const props = defineProps<{ authModule: PortalAuthModule; navItems: PortalRouteDefinition[] }>();
 const route = useRoute();
@@ -107,6 +108,7 @@ async function logout() {
     <p v-if="termsError" role="alert">
       {{ termsError }} <el-button link @click="reloadTerms">重新读取学期</el-button>
     </p>
+    <SchoolSyncBar v-if="portal.key === 'student'" />
     <main id="portal-content" tabindex="-1"><router-view /></main>
   </div>
 </template>

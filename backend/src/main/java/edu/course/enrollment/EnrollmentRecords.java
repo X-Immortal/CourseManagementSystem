@@ -165,4 +165,28 @@ final class EnrollmentRecords {
             String classCode,
             String detail,
             OffsetDateTime occurredAt) {}
+
+    enum RecommendationGroup {
+        REQUIRED_GAP,
+        SUGGESTED,
+        ELECTIVE
+    }
+
+    record RecommendationItem(
+            Entry entry,
+            RecommendationGroup group,
+            String groupLabel,
+            String reason,
+            List<String> matchedGapPaths) {}
+
+    record UnavailableGap(
+            long courseId,
+            String code,
+            String name,
+            String categoryPath,
+            String reason) {}
+
+    record RecommendationResponse(
+            List<RecommendationItem> items,
+            List<UnavailableGap> unavailableGaps) {}
 }

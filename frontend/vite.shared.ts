@@ -25,6 +25,11 @@ export function createPortalViteConfig(options: PortalViteOptions): UserConfig {
           target: 'http://localhost:8180',
           changeOrigin: true,
         },
+        '/authserver': {
+          target: 'http://localhost:8180',
+          changeOrigin: true,
+          rewrite: (path) => `/api/school-sync/cas${path}`,
+        },
       },
     },
   });

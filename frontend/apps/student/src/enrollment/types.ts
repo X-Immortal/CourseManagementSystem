@@ -141,6 +141,25 @@ export interface Gap {
   id: number;
   name: string;
 }
+export type RecommendationGroup = 'REQUIRED_GAP' | 'SUGGESTED' | 'ELECTIVE';
+export interface RecommendationItem {
+  entry: Entry;
+  group: RecommendationGroup;
+  groupLabel: string;
+  reason: string;
+  matchedGapPaths: string[];
+}
+export interface UnavailableGap {
+  courseId: number;
+  code: string;
+  name: string;
+  categoryPath: string;
+  reason: string;
+}
+export interface RecommendationResponse {
+  items: RecommendationItem[];
+  unavailableGaps: UnavailableGap[];
+}
 export interface Search {
   keyword: string;
   code: string;

@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { usePortal } from '@cms/shared';
 import { progressApi, useProgressQuery, type CategoryProgress } from '@cms/shared/progress';
 
@@ -18,6 +18,11 @@ export function useStudentProgress() {
     historyId.value = null;
     recordFilter.value = 'all';
   });
+  function onSynced() {
+    void query.reload();
+  }
+  onMounted(() => window.addEventListener('cms:school-sync-updated', onSynced));
+  onUnmounted(() => window.removeEventListener('cms:school-sync-updated', onSynced));
   const orderedCategories = computed(() => {
     const list = query.data.value?.categories ?? [];
     const children = new Map<number | null, CategoryProgress[]>();
