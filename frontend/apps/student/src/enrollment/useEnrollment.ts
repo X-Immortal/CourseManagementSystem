@@ -3,7 +3,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { apiErrorMessage, toApiClientError, usePortal } from '@cms/shared';
 import { enrollmentApi } from './api';
 import { blankFilters, filtersFromQuery, queryFromFilters } from './filters';
-import type { Entry, FilterOptions, Gap, Reason, Search } from './types';
+import type { Entry, FilterOptions, Gap, Reason, RecommendationResponse, Search } from './types';
 interface Pending {
   user: number;
   term: number;
@@ -22,7 +22,8 @@ export function useEnrollment() {
     items = ref<Entry[]>([]),
     official = ref<Entry[]>([]),
     gaps = ref<Gap[]>([]),
-    filterOptions = ref<FilterOptions>({ campuses: [], departments: [], categories: [] });
+    filterOptions = ref<FilterOptions>({ campuses: [], departments: [], categories: [] }),
+    recommendations = ref<RecommendationResponse>({ items: [], unavailableGaps: [] });
   const page = computed(() => Math.max(1, Math.trunc(Number(route.query.page) || 1))),
     size = 8,
     total = ref(0);
@@ -101,15 +102,17 @@ export function useEnrollment() {
     supportLoading.value = true;
     supportError.value = '';
     try {
-      const [refs, opts, options] = await Promise.all([
+      const [refs, opts, options, rec] = await Promise.all([
         client.official(id),
         client.gaps(id),
         client.filters(id),
+        client.recommendations(id).catch(() => ({ items: [], unavailableGaps: [] })),
       ]);
       if (request === supportRequest) {
         official.value = refs;
         gaps.value = opts;
         filterOptions.value = options;
+        recommendations.value = rec;
       }
     } catch (e) {
       if (request === supportRequest) supportError.value = apiErrorMessage(e);
@@ -143,6 +146,7 @@ export function useEnrollment() {
       official.value = [];
       gaps.value = [];
       filterOptions.value = { campuses: [], departments: [], categories: [] };
+      recommendations.value = { items: [], unavailableGaps: [] };
       actionError.value = '';
       rejected.value = [];
       notice.value = '';
@@ -244,11 +248,17 @@ export function useEnrollment() {
     else void reload();
   }
   onMounted(() => window.addEventListener('online', online));
+  function onSynced() {
+    void search();
+    void support();
+  }
+  onMounted(() => window.addEventListener('cms:school-sync-updated', onSynced));
   onUnmounted(() => {
     ++searchRequest;
     ++supportRequest;
     ++detailRequest;
     window.removeEventListener('online', online);
+    window.removeEventListener('cms:school-sync-updated', onSynced);
   });
   return {
     term,
@@ -258,6 +268,7 @@ export function useEnrollment() {
     official,
     gaps,
     filterOptions,
+    recommendations,
     page,
     size,
     total,

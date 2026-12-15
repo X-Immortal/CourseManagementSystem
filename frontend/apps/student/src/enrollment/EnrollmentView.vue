@@ -7,6 +7,7 @@ import {
   ElOption,
   ElPagination,
   ElSelect,
+  ElTag,
 } from 'element-plus';
 import { computed } from 'vue';
 import { useEnrollment } from './useEnrollment';
@@ -23,6 +24,7 @@ const {
   official,
   gaps,
   filterOptions,
+  recommendations,
   page,
   size,
   total,
@@ -125,6 +127,70 @@ const confirmVisible = computed({
       </ul>
     </div>
     <p v-if="notice" class="en-success" role="status">{{ notice }}</p>
+    <section
+      v-if="recommendations.items.length || recommendations.unavailableGaps.length"
+      class="en-panel en-rec-panel"
+      aria-label="本学期建议先看"
+    >
+      <div class="en-row">
+        <div>
+          <h2>本学期建议先看</h2>
+          <p class="en-muted">
+            基于培养方案缺口、本学期开课快照与当前课表冲突检查生成；仅作选课参考，正式选课请在学校系统完成。
+          </p>
+        </div>
+      </div>
+      <div v-if="recommendations.items.length" class="en-rec-grid">
+        <article
+          v-for="rec in recommendations.items.slice(0, 6)"
+          :key="rec.entry.section.id"
+          class="en-rec-card"
+        >
+          <div class="en-rec-head">
+            <el-tag
+              :type="
+                rec.group === 'REQUIRED_GAP'
+                  ? 'danger'
+                  : rec.group === 'SUGGESTED'
+                    ? 'warning'
+                    : 'info'
+              "
+              size="small"
+              effect="plain"
+            >
+              {{ rec.groupLabel }}
+            </el-tag>
+            <strong>{{ rec.entry.section.name }}</strong>
+            <small>{{ rec.entry.section.code }} · {{ rec.entry.section.classCode }} 班</small>
+          </div>
+          <p class="en-rec-meta">
+            {{ rec.entry.section.teacher }} · {{ rec.entry.section.campus }} ·
+            {{ rec.entry.section.credits }} 学分 · {{ scheduleOf(rec.entry) }}
+          </p>
+          <p class="en-rec-reason">{{ rec.reason }}</p>
+          <div class="en-rec-actions">
+            <el-button size="small" @click="pick(rec.entry)">
+              {{
+                selected.some((s) => s.section.id === rec.entry.section.id)
+                  ? '移出课表预览'
+                  : '加入课表预览'
+              }}
+            </el-button>
+            <el-button size="small" link type="primary" @click="open(rec.entry)">
+              教学班详情
+            </el-button>
+          </div>
+        </article>
+      </div>
+      <div v-if="recommendations.unavailableGaps.length" class="en-rec-unavail">
+        <strong>部分必选缺口暂未直接推荐：</strong>
+        <ul>
+          <li v-for="u in recommendations.unavailableGaps.slice(0, 5)" :key="u.courseId">
+            {{ u.name }}（{{ u.code }} · {{ u.categoryPath }}）— {{ u.reason }}
+          </li>
+        </ul>
+      </div>
+    </section>
     <form class="en-panel search-form" @submit.prevent="apply()">
       <div class="en-query">
         <div class="en-query-field">

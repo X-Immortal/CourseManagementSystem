@@ -31,3 +31,9 @@ app:
   security:
     jwt:
       private-key: ${JWT_PRIVATE_KEY:}
+  school-sync:
+    mode: ${SCHOOL_SYNC_MODE:live}
+    connect-timeout-ms: ${SCHOOL_SYNC_CONNECT_TIMEOUT_MS:15000}
+    read-timeout-ms: ${SCHOOL_SYNC_READ_TIMEOUT_MS:30000}
+    catalog-concurrency: ${SCHOOL_SYNC_CATALOG_CONCURRENCY:4}
+    auth-ttl-seconds: ${SCHOOL_SYNC_AUTH_TTL_SECONDS:300}

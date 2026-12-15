@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElButton } from 'element-plus';
-import { computed } from 'vue';
+import { computed, onMounted, onUnmounted } from 'vue';
 import { useTimetable } from './useTimetable';
 import {
   actionLabel,
@@ -27,6 +27,24 @@ const {
   marking,
 } = useTimetable();
 const credits = computed(() => official.value.reduce((sum, e) => sum + e.section.credits, 0));
+const unscheduled = computed(() => official.value.filter((e) => e.section.timeKind !== 'FIXED'));
+const currentWeekInfo = computed(() => {
+  const t = term.value;
+  if (!t?.startsOn) return { inTerm: false, label: '当前教学周未知（显示整学期概览）' };
+  const start = new Date(`${t.startsOn}T00:00:00`);
+  if (Number.isNaN(start.getTime())) return { inTerm: false, label: '当前教学周未知' };
+  const diffDays = Math.floor((Date.now() - start.getTime()) / 86_400_000);
+  const week = Math.floor(diffDays / 7) + 1;
+  if (week >= 1 && week <= t.weekCount) {
+    return { inTerm: true, label: `当前第 ${week} 教学周` };
+  }
+  return { inTerm: false, label: '当前不在教学周内（显示整学期概览）' };
+});
+function onSynced() {
+  void load();
+}
+onMounted(() => window.addEventListener('cms:school-sync-updated', onSynced));
+onUnmounted(() => window.removeEventListener('cms:school-sync-updated', onSynced));
 </script>
 <template>
   <div class="en-work">
@@ -40,7 +58,8 @@ const credits = computed(() => official.value.reduce((sum, e) => sum + e.section
     </div>
     <template v-else-if="term">
       <p class="en-muted">
-        {{ term.name }} · 已选 {{ official.length }} 个教学班 · {{ credits }} 学分
+        {{ term.name }} · {{ currentWeekInfo.label }} · 已选 {{ official.length }} 个教学班 ·
+        {{ credits }} 学分
       </p>
       <div class="en-panel">
         <ScheduleGrid
@@ -49,6 +68,12 @@ const credits = computed(() => official.value.reduce((sum, e) => sum + e.section
           :term-id="termId"
           :week-count="term.weekCount"
         />
+        <div v-if="unscheduled.length" class="en-unscheduled">
+          <strong>无固定上课时间 / 自由时间课程：</strong>
+          <span v-for="u in unscheduled" :key="u.section.id" class="en-chip">
+            {{ u.section.name }}（{{ u.section.code }} · {{ u.section.classCode }} 班）
+          </span>
+        </div>
       </div>
       <section class="en-panel">
         <h2>正式已选</h2>
@@ -66,9 +91,12 @@ const credits = computed(() => official.value.reduce((sum, e) => sum + e.section
             {{ e.section.campus }} · {{ e.section.credits }} 学分
           </p>
           <p>{{ scheduleOf(e) }}</p>
-          <router-link :to="{ path: '/workspace', query: { termId, code: e.section.code } }"
-            >查看教学班与选退资格</router-link
-          >
+          <div class="en-links">
+            <router-link :to="{ path: '/workspace', query: { termId, code: e.section.code } }"
+              >换班对比 / 查看同课其他教学班</router-link
+            >
+            <router-link :to="{ path: '/progress', query: { termId } }">查看培养归属</router-link>
+          </div>
         </article>
       </section>
       <section class="en-panel">

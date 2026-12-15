@@ -15,6 +15,7 @@ services:
       - ../postgres/schema/12-teaching-changes.sql:/docker-entrypoint-initdb.d/12-teaching-changes.sql:ro
       - ../postgres/schema/16-enrollment.sql:/docker-entrypoint-initdb.d/13-enrollment.sql:ro
       - ../postgres/schema/20-program-results.sql:/docker-entrypoint-initdb.d/14-program-results.sql:ro
+      - ../postgres/schema/25-school-sync.sql:/docker-entrypoint-initdb.d/15-school-sync.sql:ro
       - ../postgres/seed/seed.sql:/docker-entrypoint-initdb.d/20-seed.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
@@ -41,6 +42,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
+      SCHOOL_SYNC_MODE: ${SCHOOL_SYNC_MODE:-fixture}
     depends_on:
       postgres:
         condition: service_healthy
