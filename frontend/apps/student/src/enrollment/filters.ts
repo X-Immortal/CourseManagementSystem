@@ -11,8 +11,11 @@ export const blankFilters = (): Search => ({
   category: '',
   categoryId: '',
   courseId: '',
+  week: '',
   weekday: '',
   period: '',
+  firstPeriod: '',
+  lastPeriod: '',
   hideFull: false,
   hideConflict: false,
 });

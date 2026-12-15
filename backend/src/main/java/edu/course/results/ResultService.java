@@ -3,7 +3,8 @@ package edu.course.results;
 import static edu.course.results.ResultModels.*;
 
 import edu.course.academic.AcademicLocks;
-import edu.course.program.ProgramService;
+import edu.course.progress.ProgressModels.Snapshot;
+import edu.course.progress.ProgressService;
 import edu.course.shared.*;
 
 import org.springframework.stereotype.Service;
@@ -16,17 +17,17 @@ import java.util.List;
 public class ResultService {
     private final CourseResultMapper mapper;
     private final AcademicLocks locks;
-    private final ProgramService programs;
+    private final ProgressService progress;
     private final AuditTrail audit;
 
     public ResultService(
             CourseResultMapper mapper,
             AcademicLocks locks,
-            ProgramService programs,
+            ProgressService progress,
             AuditTrail audit) {
         this.mapper = mapper;
         this.locks = locks;
-        this.programs = programs;
+        this.progress = progress;
         this.audit = audit;
     }
 
@@ -162,17 +163,39 @@ public class ResultService {
 
     private void updateRecognition(Key key, Decision decision) {
         var d = decision == null ? new Decision(null, null, null, null) : decision;
-        var rule = programs.attribution(key.studentId(), key.courseId(), d.categoryId());
-        String pending = clean(d.pendingReason());
-        if (rule.categoryId() == null && pending == null) pending = "当前方案未配置此课程的归属";
-        if (d.credits() != null
-                && clean(d.ruleNote()) == null
-                && (rule.credits() == null || d.credits().compareTo(rule.credits()) != 0)) {
-            throw new DomainException(ErrorCode.INVALID_INPUT, "调整认定学分时须填写规则依据");
+        if (d.manualCategoryId() != null
+                && !progress.categoryBelongsToStudent(key.studentId(), d.manualCategoryId())) {
+            throw new DomainException(ErrorCode.INVALID_INPUT, "人工认定节点不属于该学生当前培养方案");
         }
-        BigDecimal credits = d.credits() == null ? rule.credits() : d.credits();
-        String note = clean(d.ruleNote()) == null ? rule.ruleNote() : clean(d.ruleNote());
-        mapper.recognize(key.id(), rule, credits, note, pending);
+        String manualNote = clean(d.manualRuleNote());
+        String pending = clean(d.pendingReason());
+        var snapshots =
+                progress.snapshotsFor(
+                        key.studentId(), key.courseId(), d.manualCategoryId(), d.manualCredits(), manualNote);
+        Snapshot primary =
+                snapshots.stream().filter(s -> s.categoryId() != null).findFirst().orElse(null);
+        Snapshot unmatched =
+                snapshots.stream().filter(s -> s.categoryId() == null).findFirst().orElse(null);
+        Snapshot version = snapshots.isEmpty() ? null : snapshots.getFirst();
+        String unmatchedNote = unmatched == null ? null : unmatched.ruleNote();
+        mapper.recognize(
+                key.id(),
+                version == null ? null : version.versionId(),
+                version == null ? null : version.versionCode(),
+                primary == null ? null : primary.categoryId(),
+                primary == null ? null : primary.categoryPath(),
+                primary == null ? null : primary.recognizedCredits(),
+                primary == null ? unmatchedNote : primary.ruleNote(),
+                pending != null
+                        ? pending
+                        : primary == null
+                                ? "当前培养方案缺少对应规则，需教务核实或人工认定"
+                                : null,
+                d.manualCategoryId(),
+                d.manualCredits(),
+                manualNote);
+        mapper.clearSnapshots(key.id());
+        for (Snapshot snapshot : snapshots) mapper.insertSnapshot(key.id(), snapshot);
     }
 
     @Transactional
@@ -191,11 +214,21 @@ public class ResultService {
     @Transactional
     public void correct(long admin, long id, Correction correction) {
         var key = lockResult(id, Status.CONFIRMED);
-        var before = mapper.snapshot(id);
+        var before = mapper.snapshotWithSnapshots(id);
         var g = correction.grade();
         mapper.correctGrade(id, g);
-        if (correction.decision() != null) updateRecognition(key, correction.decision());
-        mapper.appendCorrection(id, admin, before, correction.reason().strip());
+        var existing = mapper.manual(id);
+        var decision =
+                correction.decision() != null
+                        ? correction.decision()
+                        : new Decision(
+                                existing.manualCategoryId(),
+                                existing.manualCredits(),
+                                existing.manualRuleNote(),
+                                existing.pendingReason());
+        updateRecognition(key, decision);
+        var after = mapper.snapshotWithSnapshots(id);
+        mapper.appendCorrection(id, admin, before, after, correction.reason().strip());
         audit.record(
                 admin,
                 AuditAction.CORRECT_RESULT,

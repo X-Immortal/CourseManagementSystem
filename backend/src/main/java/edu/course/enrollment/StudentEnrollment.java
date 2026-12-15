@@ -3,6 +3,7 @@ package edu.course.enrollment;
 import static edu.course.enrollment.EnrollmentRecords.*;
 
 import edu.course.academic.AcademicLocks;
+import edu.course.progress.ProgressService;
 import edu.course.shared.*;
 
 import org.springframework.stereotype.Service;
@@ -20,11 +21,17 @@ class StudentEnrollment {
     private final EnrollmentMapper mapper;
     private final AcademicLocks locks;
     private final AuditTrail audit;
+    private final ProgressService progress;
 
-    StudentEnrollment(EnrollmentMapper mapper, AcademicLocks locks, AuditTrail audit) {
+    StudentEnrollment(
+            EnrollmentMapper mapper,
+            AcademicLocks locks,
+            AuditTrail audit,
+            ProgressService progress) {
         this.mapper = mapper;
         this.locks = locks;
         this.audit = audit;
+        this.progress = progress;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -35,7 +42,11 @@ class StudentEnrollment {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Page search(long student, Search search) {
-        var matches = mapper.search(student, search);
+        List<Long> categoryCourseIds = null;
+        if (search.categoryId() != null) {
+            categoryCourseIds = progress.gapCourseIds(student, search.termId(), search.categoryId());
+        }
+        var matches = mapper.search(student, search, categoryCourseIds);
         return new Page(entries(student, search.termId(), matches.getRecords()), matches.getTotal());
     }
 
@@ -65,6 +76,7 @@ class StudentEnrollment {
         var meetings = meetingsBySection(ids);
         var alerts = alertsBySection(student, ids);
         var prior = priorStudiesByCourse(student, term, courseIds);
+        var attributions = progress.attributions(student, courseIds);
         var profile = mapper.profile(student);
         var refs = mapper.references(student, term);
         var now = OffsetDateTime.now();
@@ -82,7 +94,8 @@ class StudentEnrollment {
                                             alerts.getOrDefault(s.id(), List.of()),
                                             history,
                                             now),
-                                    history);
+                                    history,
+                                    attributions.getOrDefault(s.courseId(), List.of()));
                         })
                 .toList();
     }
@@ -133,14 +146,15 @@ class StudentEnrollment {
                             new PriorStudy(
                                     row.termId(),
                                     row.termName(),
-                                    row.passed(),
-                                    row.recognition()));
+                                    row.passed()));
         }
         return result;
     }
 
     List<Category> gaps(long student, long term) {
-        return mapper.gaps(student, term);
+        return progress.gaps(student, term).stream()
+                .map(g -> new Category(g.id(), g.name()))
+                .toList();
     }
 
     List<Event> history(long student, long term) {

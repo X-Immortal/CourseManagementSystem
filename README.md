@@ -1,31 +1,35 @@
 # 课程与选课管理系统
 
-学生在正式课表上预览候选教学班、办理选退并核对培养进度；教师维护教学内容、申请停调课并提交成绩；教务管理开课、培养方案和成绩认定。
+学生在正式课表上预览候选教学班、办理选退并核对培养进度；教师维护教学内容、申请停调课并提交成绩；教务管理开课、培养方案、课程包、成绩认定与个案人工认定。
 
 ## 本地演示
 
-在仓库根目录启动。首次创建数据库时会载入两个学期的虚构课程、名单及成绩。
+在仓库根目录启动：
 
 ```sh
 docker compose up -d --build --wait
 ```
 
+首次创建数据库时会载入脱敏后的真实课程数据基线：4 个培养方案版本（2024/2025 级软件工程、2024 级历史学与历史学强基计划）、494 门课程、3 个学期、319 个教学班、共享课程包、动态匹配规则及确认快照。数据来源和重新生成方式见[种子数据说明](deploy/postgres/seed/README.md)。
+
 | 入口 | 演示账号 | 示例任务 |
 | --- | --- | --- |
-| [学生端](http://localhost:8170/student/) | `student`、`student2` | 比较两门同名“人机交互系统”，将“设计田野实践”加入正式课表，核对体育课认定学分。 |
-| [教师端](http://localhost:8170/teacher/) | `teacher`、`teacher2` | 查看本人名单，编辑教学内容，申请指定周次的地点变更，按班录入成绩。 |
-| [教务端](http://localhost:8170/admin/) | `admin` | 配置补选轮次，预览并发布教学班，审批调课，发布培养方案版本及确认成绩。 |
+| [学生端](http://localhost:8170/student/) | `student`、`student2`、`student3`、`student4` | 比较两门同名“人机交互系统”；`student` 查看 57 门已通过课程和本学期在修的指选课；`student2` 查看 2025 级学科基础 A/B 二选一与保研建议；`student3` 查看《中国通史（四）》同时命中专业核心与思政课程包；`student4` 查看强基第二外语四选一和本学期/历史开课提示。 |
+| [教师端](http://localhost:8170/teacher/) | `teacher`、`teacher2` | 查看本人教学班与名单，编辑教学内容，申请指定周次的地点变更，按班录入成绩。 |
+| [教务端](http://localhost:8170/admin/) | `admin` | 维护开课、发布培养方案与结构化 JSON、导入课程包、审批调课、确认/更正成绩及人工个案认定。 |
 
 各端登录页的“填入样例”可填写默认账号。演示账号的密码为 `CourseDemo2026!`。运行 `docker compose stop` 可停止服务并保留数据。Web、PostgreSQL 和 Redis 默认分别监听本机 8170、55432 和 56379 端口，无需额外复制配置模板即可直接启动；如需覆盖端口、数据库口令或签名密钥，可在 `.env` 中设置 `WEB_PORT`、`DB_PORT`、`REDIS_PORT`（兼容 `CACHE_PORT`）及 `JWT_PRIVATE_KEY`。
 
 ## 工程结构
 
-- `backend` 使用 Java 21 和 Spring Boot。身份、开课、教学变更、选退、培养方案、成绩与进度按业务模块组织；主配置自动导入可选的本机覆盖文件 `backend/src/main/resources/application-local.yml`（可参考同目录 `application-local.example.yml`，实际文件已忽略并在打包及镜像构建时排除）。
-- `frontend/apps` 的三个 Vue 应用按角色独立构建，容器内仅负责静态资源托管与路由回退，`deploy/nginx/` 提供入口反向代理。`frontend/packages/shared` 提供登录、学期上下文及跨端共用的教学和培养组件。
-- `deploy/postgres/schema/` 和 `deploy/postgres/demo/` 分别保存 PostgreSQL 建表脚本和演示样例数据。`deploy/dev/` 提供仅含 PostgreSQL 与 Redis 的本机开发中间件编排，`deploy/test/` 提供独立端口与数据卷的容器化测试/验收编排。Redis 保存各角色的刷新凭证。
-- [工作约定](AGENTS.md)说明文档权威来源与工程边界，[需求规格](docs/srs.md)说明业务行为和验收场景，[系统架构](docs/architecture.md)说明模块写入职责、数据关系与并发边界。[OpenAPI 契约](docs/openapi.yaml)来自运行中的后端，也可使用[交互式接口文档](http://localhost:8170/api/swagger-ui/index.html)。
+- `backend` 使用 Java 21 和 Spring Boot。身份、开课、教学变更、选退、培养方案、修读成绩、进度与审计按业务模块组织；培养方案支持 `ALL` / `CHOOSE_K` 要求节点、`GRADUATION` / `ADVISORY` 要求级别、共享课程包、动态匹配规则、认定学分覆盖、门数/学分上限以及仅满足条件不额外加分。进度模块按全局去重后的学分贡献核算，并在确认成绩时保存多命中快照。主配置自动导入可选的本机覆盖文件 `backend/src/main/resources/application-local.yml`（可参考同目录 `application-local.example.yml`，实际文件已忽略并在打包及镜像构建时排除）。
+- `frontend/apps` 的三个 Vue 应用按角色独立构建，容器内仅负责静态资源托管与路由回退，`deploy/nginx/` 提供入口反向代理。`frontend/packages/shared` 提供登录、学期上下文、培养进度组件及跨端共用的教学和培养类型。
+- `deploy/postgres/schema/` 保存 PostgreSQL 建表与视图函数；`deploy/postgres/seed/seed.sql` 是由 `generate.mjs` 从[调研证据](docs/requirements/research-evidence/2026-12-11/)生成的真实脱敏初始化数据。`deploy/dev/` 提供仅含 PostgreSQL 与 Redis 的本机开发中间件编排，`deploy/test/` 提供独立端口与数据卷的容器化测试/验收编排。Redis 保存各角色的刷新凭证。
+- [工作约定](AGENTS.md)说明文档权威来源与工程边界，[需求规格](docs/srs.md)说明业务行为和验收场景，[系统架构](docs/architecture.md)说明模块写入职责、数据关系与并发边界，[培养要求规则、进度核算与真实数据基线设计](docs/curriculum-and-progress-design.md)说明结构化要求模型与核算算法。[OpenAPI 契约](docs/openapi.yaml)来自运行中的后端，也可使用[交互式接口文档](http://localhost:8170/api/swagger-ui/index.html)。
 
-- [培养要求、已修课程与选课决策调研](docs/requirements/curriculum-and-enrollment-research.md)记录跨年级、跨专业的培养规则与三端走查结果，配套的[调研数据](docs/requirements/research-evidence/2026-12-11/)包含方案目录、教学班和修读样本。
+## 数据来源
+
+课程目录、培养方案、开课与成绩快照来自南京大学网上办事服务大厅（`qxfacx` 培养方案、`cjcx` 成绩、`kcbcx` 全校课表）以及本科生院公开通知；只使用本人可见或公开的去标识课程数据，学生姓名、登录名和学工号为演示身份。参考 [CourseCompass](https://github.com/Viyangle/CourseCompass) 验证的只读接口与 Cookie 导入方式获取数据，未绕过验证码，也不写入学校系统。原始快照、采集日期、字段释义与证据索引见[调研证据说明](docs/requirements/research-evidence/README.md)和[种子数据说明](deploy/postgres/seed/README.md)。
 
 ## 开发与验证
 
@@ -50,9 +54,9 @@ Spring Boot 集成测试需要 Java 21、Maven、Docker、Bash 和 OpenSSL。在
 ./backend/test-integration.sh
 ```
 
-脚本创建一次性 `postgres:17-alpine` 和 `redis:8-alpine` 容器，绑定随机本机端口，先按序加载 `deploy/postgres/schema/*.sql`，再按序加载 `deploy/postgres/demo/*.sql`，然后执行 `mvn verify`。测试数据位于临时容器的内存文件系统，脚本退出时删除容器及其匿名卷，不使用 `course-workflows`、`cms-dev` 或 `cms-test` 的数据库或卷。测试连接参数由脚本生成，缺少参数时集成测试直接失败。可用 `./backend/test-integration.sh -Dit.test=SessionIntegrationTests` 单独运行一个集成测试类。
+脚本创建一次性 `postgres:17-alpine` 和 `redis:8-alpine` 容器，绑定随机本机端口，先按序加载 `deploy/postgres/schema/*.sql`，再加载 `deploy/postgres/seed/*.sql`，然后执行 `mvn verify`。测试数据位于临时容器的内存文件系统，脚本退出时删除容器及其匿名卷，不使用 `course-workflows`、`cms-dev` 或 `cms-test` 的数据库或卷。测试连接参数由脚本生成，缺少参数时集成测试直接失败。可用 `./backend/test-integration.sh -Dit.test=SessionIntegrationTests` 单独运行一个集成测试类。
 
-单元测试与集成测试统一使用 Spring Boot 管理的 JUnit 6（Jupiter API）。`mvn test` 由 Surefire 执行 `*Test.java`；`mvn verify` 先运行单元测试，再由 Failsafe 执行 `*IntegrationTests.java`。集成测试保留真实安全过滤链，通过登录取得 JWT，覆盖会话轮换、教学班筛选、并发选退、开课与按周变更、培养缺口和成绩追溯。业务写入用例使用独立账号和数据，初始化样例用例只读核对临时库中的演示培养进度。报告分别位于 `backend/target/surefire-reports` 和 `backend/target/failsafe-reports`。
+单元测试与集成测试统一使用 Spring Boot 管理的 JUnit 6（Jupiter API）。`mvn test` 由 Surefire 执行 `*Test.java`；`mvn verify` 先运行单元测试，再由 Failsafe 执行 `*IntegrationTests.java`。集成测试保留真实安全过滤链，通过登录取得 JWT，覆盖会话轮换、教学班筛选、并发选退、开课与按周变更、共享课程包与动态规则、多选一路径、学分去重与上限、成绩多命中快照与人工认定。报告分别位于 `backend/target/surefire-reports` 和 `backend/target/failsafe-reports`。
 
 浏览器系统验收使用独立的容器测试环境（默认监听 `8171`、`55433`、`56380` 端口及独立数据卷，与 `course-workflows` 和 `cms-dev` 隔离），会执行学生选退操作：
 
@@ -70,7 +74,9 @@ PORTAL_URL=http://127.0.0.1:8171 corepack pnpm test:portals
 
 - [初步需求](docs/requirements/initial-requirements.md)列出拟建系统的功能、需求依据和待确认事项。
 - [现有系统调研报告](docs/requirements/existing-system-research.md)记录选课流程、现场观察和学生反馈。
+- [培养要求与选课决策调研](docs/requirements/curriculum-and-enrollment-research.md)记录跨年级、跨专业培养规则与三端走查。
 - [调研证据索引](docs/requirements/research-evidence/README.md)提供截图、操作路径和观察记录。
+- [真实数据种子说明](deploy/postgres/seed/README.md)记录数据字段、脱敏边界和重新生成方法。
 
 ## 历史归档
 

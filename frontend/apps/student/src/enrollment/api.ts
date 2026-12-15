@@ -1,5 +1,5 @@
 import type { AxiosInstance } from 'axios';
-import type { Entry, EventRow, Gap, Notice, Search, Source } from './types';
+import type { Entry, EventRow, FilterOptions, Gap, Notice, Search, Source } from './types';
 export function enrollmentApi(http: AxiosInstance) {
   return {
     async search(termId: number, filters: Search, page: number, size: number) {
@@ -30,6 +30,10 @@ export function enrollmentApi(http: AxiosInstance) {
     },
     async gaps(termId: number) {
       return (await http.get<Gap[]>('/student/enrollment-gaps', { params: { termId } })).data;
+    },
+    async filters(termId: number) {
+      return (await http.get<FilterOptions>('/student/section-filters', { params: { termId } }))
+        .data;
     },
     async submit(id: number, active: boolean) {
       const url = '/student/enrollments/' + id;

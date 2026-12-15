@@ -1,10 +1,12 @@
 import type { AxiosInstance } from 'axios';
 import type {
   Change,
+  CourseGroup,
   Decision,
   Entry,
   Grade,
   NewVersion,
+  NewCourseGroup,
   Options,
   Overview,
   Plan,
@@ -34,6 +36,9 @@ export function progressApi(api: AxiosInstance) {
       (await api.get<Entry[]>('/admin/results', { params: { termId } })).data,
     options: async () => (await api.get<Options>('/admin/programs')).data,
     plan: async (id: number) => (await api.get<Plan>('/admin/programs/' + id)).data,
+    groupOptions: async () => (await api.get<CourseGroup[]>('/admin/programs/course-groups')).data,
+    saveGroups: async (groups: NewCourseGroup[]) =>
+      (await api.put<CourseGroup[]>('/admin/programs/course-groups', groups)).data,
     publish: async (plan: NewVersion) => (await api.post<number>('/admin/programs', plan)).data,
     bind: (studentId: number, versionId: number) =>
       api.put('/admin/programs/students/' + studentId, { versionId }),

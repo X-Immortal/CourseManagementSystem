@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,7 +41,7 @@ class ResultIntegrationTests extends IntegrationSupport {
         assertHidden(term);
         assertThat(progress(term).path("pendingConfirmation").asInt()).isZero();
         assertThat(call(teacher, "POST", path + "/submit", grade(81), 200).asLong()).isEqualTo(id);
-        call(admin, "POST", "/admin/results/" + id + "/confirm", Map.of("decision", Map.of("categoryId", Long.MAX_VALUE)), 400);
+        call(admin, "POST", "/admin/results/" + id + "/confirm", Map.of("decision", Map.of("manualCategoryId", Long.MAX_VALUE, "manualRuleNote", "无效节点")), 400);
         assertThat(snapshot(id).path("status").asText()).isEqualTo("SUBMITTED");
         assertThat(snapshot(id).path("confirmed_at").isNull()).isTrue();
         assertThat(count("SELECT count(*) FROM activity WHERE subject_id=? AND action='CONFIRM_RESULT'", student.id())).isZero();
@@ -95,7 +96,7 @@ class ResultIntegrationTests extends IntegrationSupport {
         assertThat(overview.path("categories").size()).isZero();
         assertThat(overview.path("pendingRecognition").asInt()).isEqualTo(1);
         assertThat(overview.path("counts").path("completedCredits").asInt()).isZero();
-        assertThat(overview.path("confirmed").get(0).path("recognition").asText()).isEqualTo("UNASSIGNED");
+        assertThat(overview.path("confirmed").get(0).path("contributionStatus").asText()).isEqualTo("UNMATCHED_RULE");
         var filters = Map.of("termId", term, "action", "REGISTER_RESULT");
         var activity = query(admin, "/activity", filters).path("entries");
         assertThat(activity.size()).isEqualTo(1);
@@ -132,19 +133,23 @@ class ResultIntegrationTests extends IntegrationSupport {
         bind(revision);
         assertThat(snapshot(id)).isEqualTo(original);
         var rebound = progress(term);
-        assertThat(rebound.path("confirmed").get(0).path("recognition").asText()).isEqualTo("OTHER_VERSION");
-        assertThat(rebound.path("counts").path("completedCredits").asInt()).isZero();
+        var reboundRow = rebound.path("confirmed").get(0);
+        assertThat(reboundRow.path("snapshots").get(0).path("versionId").asLong()).isEqualTo(originalVersion);
+        assertThat(reboundRow.path("snapshots").get(0).path("recognizedCredits").decimalValue()).isEqualByComparingTo("2");
+        assertThat(rebound.path("counts").path("completedCredits").decimalValue()).isEqualByComparingTo("3");
+        assertThat(reboundRow.path("matchedCategories").get(0).path("categoryPath").asText()).contains("专业核心");
         call(admin, "POST", "/admin/results/" + id + "/correct", Map.of("grade", grade(90), "reason", "复核分数",
-                "decision", Map.of("categoryId", Long.MAX_VALUE)), 400);
+                "decision", Map.of("manualCategoryId", Long.MAX_VALUE, "manualRuleNote", "无效节点")), 400);
         assertThat(snapshot(id)).isEqualTo(original);
         assertThat(count("SELECT count(*) FROM result_correction WHERE result_id=?", id)).isZero();
         call(admin, "POST", "/admin/results/" + id + "/correct", Map.of("grade", grade(90), "reason", "复核原始分数"), 200);
         var corrected = snapshot(id);
         assertThat(corrected.path("score").asInt()).isEqualTo(90);
-        for (String field : List.of("course_code", "course_name", "catalog_credits", "version_id", "version_code",
-                "category_id", "category_path", "recognized_credits", "rule_note", "confirmed_by", "confirmed_at")) {
+        for (String field : List.of("course_code", "course_name", "catalog_credits", "confirmed_by", "confirmed_at")) {
             assertThat(corrected.path(field)).as(field).isEqualTo(original.path(field));
         }
+        assertThat(corrected.path("version_id").asLong()).isEqualTo(revision);
+        assertThat(corrected.path("recognized_credits").decimalValue()).isEqualByComparingTo("3");
         var audit = db.sql("SELECT before_value::text,after_value::text,reason,corrected_by FROM result_correction WHERE result_id=?")
                 .param(id).query().singleRow();
         assertThat(json.readTree((String) audit.get("before_value"))).isEqualTo(original);
@@ -154,7 +159,7 @@ class ResultIntegrationTests extends IntegrationSupport {
         var history = call(student, "GET", "/student/progress/results/" + id + "/history", null, 200).get(0);
         assertThat(history.path("beforeScore").asInt()).isEqualTo(88);
         assertThat(history.path("afterScore").asInt()).isEqualTo(90);
-        assertThat(history.path("beforeVersion")).isEqualTo(history.path("afterVersion"));
+        assertThat(history.path("beforeVersion").asText()).isNotEqualTo(history.path("afterVersion").asText());
         call(student2, "GET", "/student/progress/results/" + id + "/history", null, 404);
     }
 
@@ -167,29 +172,40 @@ class ResultIntegrationTests extends IntegrationSupport {
         assertThat(repeat).isNotEqualTo(first);
         assertThat(progress(earlier).path("confirmed").size()).isEqualTo(1);
         var overview = progress(later);
-        assertThat(overview.path("confirmed").valueStream().map(r -> r.path("recognition").asText()).toList())
+        assertThat(overview.path("confirmed").valueStream().map(r -> r.path("contributionStatus").asText()).toList())
                 .containsExactlyInAnyOrder("COUNTED", "REPEAT");
         assertThat(overview.path("counts").path("completedCredits").asInt()).isEqualTo(2);
         assertThat(overview.path("counts").path("completedCourses").asInt()).isEqualTo(1);
-        assertThat(overview.path("pendingRecognition").asInt()).isEqualTo(1);
-        assertThat(db.sql("SELECT recognition FROM recognized_result WHERE id=?").param(repeat).query(String.class).single())
-                .isEqualTo("REPEAT");
+        assertThat(overview.path("pendingRecognition").asInt()).isZero();
+        assertThat(overview.path("confirmed").valueStream()
+                .filter(r -> r.path("id").asLong() == repeat).findFirst().orElseThrow()
+                .path("totalCreditContribution").decimalValue()).isEqualByComparingTo("0");
     }
 
     @Test
-    void duplicateCourseInNestedProgramRollsBackVersionCategoriesAndPool() throws Exception {
+    void sameCourseCanBelongToSeveralCategoriesButNotTwiceInOneCategory() throws Exception {
         long course = course();
         var form = new HashMap<>(programForm(course, 2));
         var category = new HashMap<>(category(course, 2));
         category.put("children", List.of(category(course, 2)));
         form.put("categories", List.of(category));
+        long shared = call(admin, "POST", "/admin/programs", form, 200).asLong();
+        assertThat(count("SELECT count(*) FROM program_category WHERE version_id=?", shared)).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM program_pool WHERE version_id=?", shared)).isEqualTo(2);
+
+        var duplicate = new HashMap<>(category(course, 2));
+        duplicate.put("courses", List.of(pool(course, 2), pool(course, 2)));
+        var invalid = new HashMap<>(programForm(course, 2));
+        invalid.put("categories", List.of(duplicate));
         long categories = count("SELECT count(*) FROM program_category");
         long pool = count("SELECT count(*) FROM program_pool");
-        call(admin, "POST", "/admin/programs", form, 400);
-        assertThat(count("SELECT count(*) FROM program_version WHERE code=?", form.get("code"))).isZero();
+        long audit = count("SELECT count(*) FROM activity WHERE actor_id=? AND action='PUBLISH_PROGRAM'", admin.id());
+        call(admin, "POST", "/admin/programs", invalid, 400);
+        assertThat(count("SELECT count(*) FROM program_version WHERE code=?", invalid.get("code"))).isZero();
         assertThat(count("SELECT count(*) FROM program_category")).isEqualTo(categories);
         assertThat(count("SELECT count(*) FROM program_pool")).isEqualTo(pool);
-        assertThat(count("SELECT count(*) FROM activity WHERE actor_id=? AND action='PUBLISH_PROGRAM'", admin.id())).isZero();
+        assertThat(count("SELECT count(*) FROM activity WHERE actor_id=? AND action='PUBLISH_PROGRAM'", admin.id()))
+                .isEqualTo(audit);
     }
 
     private Map<String, Object> grade(int score) { return Map.of("score", score, "passed", true); }
@@ -213,9 +229,28 @@ class ResultIntegrationTests extends IntegrationSupport {
     }
 
     private Map<String, Object> category(long course, int credits) {
-        return Map.of("name", "专业核心", "minCredits", credits, "minCourses", 1, "notes", "",
-                "children", List.of(), "courses", List.of(Map.of("courseId", course, "required", true,
-                        "credits", credits, "ruleNote", "按培养方案认定")));
+        var c = new LinkedHashMap<String, Object>();
+        c.put("name", "专业核心");
+        c.put("minCredits", credits);
+        c.put("minCourses", 1);
+        c.put("notes", "");
+        c.put("choiceMode", "ALL");
+        c.put("minSubgroups", 0);
+        c.put("requirementLevel", "GRADUATION");
+        c.put("children", List.of());
+        c.put("courses", List.of(pool(course, credits)));
+        c.put("rules", List.of());
+        return c;
+    }
+
+    private Map<String, Object> pool(long course, int credits) {
+        var p = new LinkedHashMap<String, Object>();
+        p.put("courseId", course);
+        p.put("required", true);
+        p.put("creditOverride", credits);
+        p.put("countsTowardTotal", true);
+        p.put("ruleNote", "按培养方案认定");
+        return p;
     }
 
     private Map<String, Object> programForm(long course, int credits) {
@@ -241,7 +276,12 @@ class ResultIntegrationTests extends IntegrationSupport {
     }
 
     private JsonNode snapshot(long id) {
-        return json.readTree(db.sql("SELECT to_jsonb(r)::text FROM course_result r WHERE id=?")
+        return json.readTree(db.sql("""
+                SELECT (to_jsonb(r) || jsonb_build_object('snapshots',
+                    coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id)
+                              FROM result_recognition_snapshot s WHERE s.result_id=r.id), '[]'::jsonb)))::text
+                FROM course_result r WHERE r.id=?
+                """)
                 .param(id).query(String.class).single());
     }
 }

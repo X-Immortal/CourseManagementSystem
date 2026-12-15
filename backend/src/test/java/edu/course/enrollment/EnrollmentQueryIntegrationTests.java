@@ -214,7 +214,6 @@ class EnrollmentQueryIntegrationTests extends IntegrationSupport {
         var failedDetail = call(student, "GET", "/student/sections/" + currentFailed, null, 200);
         assertThat(failedDetail.path("priorStudies").size()).isEqualTo(1);
         assertThat(failedDetail.path("priorStudies").get(0).path("passed").asBoolean()).isFalse();
-        assertThat(failedDetail.path("priorStudies").get(0).path("recognition").asText()).isEqualTo("FAILED");
         assertThat(failedDetail.path("check").path("warnings").valueStream()
                 .map(w -> w.path("kind").asText()).toList()).doesNotContain("PRIOR_PASSED");
 

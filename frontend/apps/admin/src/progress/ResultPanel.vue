@@ -38,8 +38,9 @@ const student = ref<number | null>(null),
   course = ref<number | null>(null);
 const grade = ref<Grade>({ score: null, gradeLabel: null, passed: true });
 const adjust = ref(false),
-  credits = ref<number | undefined>(),
-  ruleNote = ref(''),
+  manualCategoryId = ref<number | null>(null),
+  manualCredits = ref<number | null>(null),
+  manualRuleNote = ref(''),
   pendingReason = ref(''),
   reason = ref('');
 const needle = ref(''),
@@ -53,6 +54,10 @@ const rows = computed(
     ) || [],
 );
 const history = ref<number | null>(null);
+const manualCategories = computed(() => {
+  const bound = props.options.students.find((s) => s.id === selected.value?.studentId)?.versionId;
+  return props.options.categories.filter((c) => c.versionId === bound);
+});
 watch(termId, () => {
   form.value = null;
   history.value = null;
@@ -74,8 +79,9 @@ function open(mode: Operation, row: Entry | null = null) {
     passed: row?.passed ?? true,
   };
   adjust.value = false;
-  credits.value = undefined;
-  ruleNote.value = '';
+  manualCategoryId.value = null;
+  manualCredits.value = null;
+  manualRuleNote.value = '';
   pendingReason.value = '';
   reason.value = '';
   error.value = '';
@@ -86,7 +92,12 @@ async function save() {
     t = termId.value;
   if (!mode || !t) return;
   const decision: Decision | null = adjust.value
-    ? { credits: credits.value, ruleNote: ruleNote.value, pendingReason: pendingReason.value }
+    ? {
+        manualCategoryId: manualCategoryId.value,
+        manualCredits: manualCredits.value,
+        manualRuleNote: manualRuleNote.value || null,
+        pendingReason: pendingReason.value || null,
+      }
     : null;
   if (
     await perform(titles[mode] + '已保存。', async () => {
@@ -214,21 +225,41 @@ async function save() {
                 : '确认时按学生当前适用版本和课程池规则认定。未配置归属的课程进入待认定。'
             }}
           </p>
-          <el-checkbox v-model="adjust">按当前方案重新核定学分或标记待认定</el-checkbox>
+          <el-checkbox v-model="adjust">人工个案认定（指定要求节点并填写规则依据）</el-checkbox>
           <div v-if="adjust" class="fields">
             <div class="field">
-              <span>认定学分</span>
+              <span>人工认定到要求节点</span>
+              <el-select
+                v-model="manualCategoryId"
+                clearable
+                placeholder="当前方案的要求节点"
+                style="width: 280px"
+              >
+                <el-option
+                  v-for="c in manualCategories"
+                  :key="c.id"
+                  :value="c.id"
+                  :label="c.path"
+                />
+              </el-select>
+            </div>
+            <div class="field">
+              <span>人工认定学分（留空按目录）</span>
               <el-input-number
-                v-model="credits"
+                v-model="manualCredits"
                 :min="0"
                 :max="999.99"
                 :precision="2"
-                placeholder="按方案"
+                placeholder="按目录学分"
               />
             </div>
             <div class="field">
-              <span>认定依据</span>
-              <el-input v-model="ruleNote" :required="credits != null" />
+              <span>人工认定依据（必填）</span>
+              <el-input
+                v-model="manualRuleNote"
+                :required="manualCategoryId != null || manualCredits != null"
+                placeholder="如：转专业特批、交换课程说明"
+              />
             </div>
             <div class="field">
               <span>待认定原因</span>

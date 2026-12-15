@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { scheduleOf, sourceLabel, stamp, type Entry } from './types';
+import { scheduleOf, sourceLabel, stamp, type Attribution, type Entry } from './types';
 import RuleMessages from './RuleMessages.vue';
 defineProps<{ entry: Entry; termName?: string; full?: boolean }>();
+function source(a: Attribution) {
+  return a.matchSource === 'POOL' ? '课程池' : a.matchSource === 'RULE' ? '匹配规则' : '人工认定';
+}
 </script>
 <template>
   <p class="en-kicker">
@@ -22,6 +25,19 @@ defineProps<{ entry: Entry; termName?: string; full?: boolean }>();
     <dd>{{ scheduleOf(entry) }}</dd>
     <dt>选课状态</dt>
     <dd>{{ entry.section.source ? '已选 · ' + sourceLabel[entry.section.source] : '未选' }}</dd>
+    <dt>培养归属</dt>
+    <dd v-if="!entry.attributions?.length">未匹配当前培养方案</dd>
+    <dd v-for="(a, i) in entry.attributions ?? []" :key="i">
+      {{ a.categoryPath }} · {{ source(a) }} · 认定 {{ a.recognizedCredits ?? '—' }} 学分
+      <template v-if="!a.countsTowardTotal"> · 仅满足条件，不额外加分</template>
+      <template v-if="a.ruleNote"> · {{ a.ruleNote }}</template>
+    </dd>
+    <template v-if="entry.priorStudies?.length">
+      <dt>既往已确认修读</dt>
+      <dd v-for="(p, i) in entry.priorStudies" :key="i">
+        {{ p.termName }} · {{ p.passed ? '已通过（再次通过不计总学分）' : '未通过' }}
+      </dd>
+    </template>
     <dt>考核方式</dt>
     <dd>{{ entry.section.assessment || '待发布' }}</dd>
     <template v-if="full">

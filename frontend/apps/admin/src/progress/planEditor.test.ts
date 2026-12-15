@@ -2,18 +2,34 @@ import { describe, expect, it } from 'vitest';
 import type { Plan } from '@cms/shared/progress';
 import { emptyCategory, versionDraft } from './planEditor';
 
+function category(id: number, parentId: number | null, name: string, path: string, depth: number) {
+  return {
+    id,
+    parentId,
+    name,
+    path,
+    depth,
+    minCredits: depth === 0 ? 30 : 2,
+    minCourses: 1,
+    notes: '',
+    choiceMode: 'ALL' as const,
+    minSubgroups: 0,
+    requirementLevel: 'GRADUATION' as const,
+  };
+}
+
 describe('planEditor', () => {
-  it('builds a blank version draft when plan is null', () => {
+  it('builds a blank version draft with rule-model defaults', () => {
     const draft = versionDraft(null);
     expect(draft.code).toBe('');
-    expect(draft.name).toBe('');
-    expect(draft.studyType).toBe('本科');
     expect(draft.minCredits).toBe(0);
     expect(draft.entryYear).toBe(new Date().getFullYear());
     expect(draft.categories).toEqual([emptyCategory()]);
+    expect(emptyCategory().choiceMode).toBe('ALL');
+    expect(emptyCategory().rules).toEqual([]);
   });
 
-  it('reconstructs a multi-level category tree and course pools from an existing plan', () => {
+  it('reconstructs multi-level nodes, pools, rules and selectable modes', () => {
     const plan: Plan = {
       version: {
         id: 10,
@@ -27,114 +43,63 @@ describe('planEditor', () => {
       },
       categories: [
         {
-          id: 1,
-          parentId: null,
-          name: '通识课程',
-          path: '通识课程',
-          depth: 0,
-          minCredits: 30,
-          minCourses: 10,
-          notes: '',
+          ...category(1, null, '通识课程', '通识课程', 0),
+          choiceMode: 'CHOOSE_K',
+          minSubgroups: 1,
         },
-        {
-          id: 2,
-          parentId: 1,
-          name: '体育模块',
-          path: '通识课程 / 体育模块',
-          depth: 1,
-          minCredits: 2,
-          minCourses: 2,
-          notes: '必修体育',
-        },
-        {
-          id: 3,
-          parentId: 2,
-          name: '基础体能',
-          path: '通识课程 / 体育模块 / 基础体能',
-          depth: 2,
-          minCredits: 1,
-          minCourses: 1,
-          notes: '',
-        },
-        {
-          id: 4,
-          parentId: null,
-          name: '专业核心',
-          path: '专业核心',
-          depth: 0,
-          minCredits: 60,
-          minCourses: 15,
-          notes: '',
-        },
+        category(2, 1, '体育模块', '通识课程 / 体育模块', 1),
       ],
       pool: [
         {
           courseId: 101,
-          categoryId: 3,
+          categoryId: 2,
           code: 'PE105',
           name: '体育与健康',
           catalogCredits: 0.75,
-          required: true,
-          credits: 1,
+          required: false,
+          creditOverride: 1,
+          countsTowardTotal: true,
           ruleNote: '按认定学分计',
         },
+      ],
+      rules: [
         {
-          courseId: 201,
-          categoryId: 4,
-          code: 'CS201',
-          name: '数据结构',
-          catalogCredits: 4,
-          required: true,
-          credits: 4,
-          ruleNote: '核心必修',
+          id: 8,
+          versionId: 10,
+          categoryId: 2,
+          courseGroupId: 3,
+          department: '体育部',
+          courseCategory: null,
+          excludeDepartment: null,
+          creditOverride: 1,
+          maxCourses: 4,
+          maxCredits: null,
+          countsTowardTotal: true,
+          ruleNote: '体育专项最多 4 门',
         },
       ],
+      groups: [],
     };
 
     const draft = versionDraft(plan);
     expect(draft.code).toBe('');
-    expect(draft.name).toBe('计算机科学与技术培养方案');
-    expect(draft.major).toBe('计算机科学与技术');
-    expect(draft.entryYear).toBe(2025);
     expect(draft.minCredits).toBe(150);
-    expect(draft.categories).toHaveLength(2);
-
-    const [general, core] = draft.categories;
-    expect(general!.name).toBe('通识课程');
-    expect(general!.courses).toEqual([]);
-    expect(general!.children).toHaveLength(1);
-    expect(general!.children[0]!.name).toBe('体育模块');
-    expect(general!.children[0]!.children).toHaveLength(1);
-    expect(general!.children[0]!.children[0]).toEqual({
-      name: '基础体能',
-      minCredits: 1,
-      minCourses: 1,
-      notes: '',
-      courses: [
-        {
-          courseId: 101,
-          credits: 1,
-          required: true,
-          ruleNote: '按认定学分计',
-        },
-      ],
-      children: [],
+    expect(draft.categories).toHaveLength(1);
+    const general = draft.categories[0]!;
+    expect(general.choiceMode).toBe('CHOOSE_K');
+    expect(general.minSubgroups).toBe(1);
+    expect(general.requirementLevel).toBe('GRADUATION');
+    expect(general.children).toHaveLength(1);
+    expect(general.children[0]!.courses[0]).toMatchObject({
+      courseId: 101,
+      creditOverride: 1,
+      required: false,
+      countsTowardTotal: true,
     });
-
-    expect(core).toEqual({
-      name: '专业核心',
-      minCredits: 60,
-      minCourses: 15,
-      notes: '',
-      courses: [
-        {
-          courseId: 201,
-          credits: 4,
-          required: true,
-          ruleNote: '核心必修',
-        },
-      ],
-      children: [],
+    expect(general.children[0]!.rules[0]).toMatchObject({
+      courseGroupId: 3,
+      department: '体育部',
+      maxCourses: 4,
     });
   });
 });

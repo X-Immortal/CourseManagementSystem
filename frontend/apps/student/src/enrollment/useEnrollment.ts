@@ -3,7 +3,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { apiErrorMessage, toApiClientError, usePortal } from '@cms/shared';
 import { enrollmentApi } from './api';
 import { blankFilters, filtersFromQuery, queryFromFilters } from './filters';
-import type { Entry, Gap, Reason, Search } from './types';
+import type { Entry, FilterOptions, Gap, Reason, Search } from './types';
 interface Pending {
   user: number;
   term: number;
@@ -21,7 +21,8 @@ export function useEnrollment() {
   const filters = reactive<Search>(blankFilters()),
     items = ref<Entry[]>([]),
     official = ref<Entry[]>([]),
-    gaps = ref<Gap[]>([]);
+    gaps = ref<Gap[]>([]),
+    filterOptions = ref<FilterOptions>({ campuses: [], departments: [], categories: [] });
   const page = computed(() => Math.max(1, Math.trunc(Number(route.query.page) || 1))),
     size = 8,
     total = ref(0);
@@ -100,10 +101,15 @@ export function useEnrollment() {
     supportLoading.value = true;
     supportError.value = '';
     try {
-      const [refs, opts] = await Promise.all([client.official(id), client.gaps(id)]);
+      const [refs, opts, options] = await Promise.all([
+        client.official(id),
+        client.gaps(id),
+        client.filters(id),
+      ]);
       if (request === supportRequest) {
         official.value = refs;
         gaps.value = opts;
+        filterOptions.value = options;
       }
     } catch (e) {
       if (request === supportRequest) supportError.value = apiErrorMessage(e);
@@ -136,6 +142,7 @@ export function useEnrollment() {
       compare.value = false;
       official.value = [];
       gaps.value = [];
+      filterOptions.value = { campuses: [], departments: [], categories: [] };
       actionError.value = '';
       rejected.value = [];
       notice.value = '';
@@ -250,6 +257,7 @@ export function useEnrollment() {
     items,
     official,
     gaps,
+    filterOptions,
     page,
     size,
     total,
