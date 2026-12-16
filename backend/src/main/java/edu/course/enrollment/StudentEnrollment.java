@@ -74,19 +74,14 @@ class StudentEnrollment {
             return new Page(List.of(), 0, tabCounts, subTabCounts, resolvedTab, resolvedSubTab);
         }
 
-        var ids = allSections.stream().map(Section::id).toList();
-        var courseIds = allSections.stream().map(Section::courseId).distinct().toList();
-        var alerts = alertsBySection(student, ids);
-        var prior = priorStudiesByCourse(student, search.termId(), courseIds);
-        var attributions = progress.attributions(student, courseIds);
+        var allCourseIds = allSections.stream().map(Section::courseId).distinct().toList();
+        var progressCtx = progress.searchContext(student, search.termId(), allCourseIds);
+        var overview = progressCtx.overview();
+        var attributions = progressCtx.attributions();
         var profile = mapper.profile(student);
-        var refs = mapper.references(student, search.termId());
-        var officialSections = mapper.official(student, search.termId());
-        var overview = progress.overview(student, search.termId());
         var degradedPlan = SectionClassifier.isDegradedPlan(overview);
-        var now = OffsetDateTime.now();
 
-        List<SectionRanker.Candidate> filtered = new ArrayList<>();
+        List<Section> matchedSections = new ArrayList<>();
         SectionClassifier.Classification firstClassification = null;
 
         for (var s : allSections) {
@@ -107,12 +102,7 @@ class StudentEnrollment {
             if (requestedTab != null && !cls.matches(requestedTab, requestedSubTab)) {
                 continue;
             }
-
-            var history = prior.getOrDefault(s.courseId(), List.of());
-            var check =
-                    EnrollmentRules.check(
-                            s, profile, refs, alerts.getOrDefault(s.id(), List.of()), history, now);
-            filtered.add(new SectionRanker.Candidate(s, check, history, attrs));
+            matchedSections.add(s);
         }
 
         String resolvedTab = requestedTab == null ? null : requestedTab.name();
@@ -134,22 +124,97 @@ class StudentEnrollment {
             }
         }
 
-        long total = filtered.size();
+        long total = matchedSections.size();
         if (total == 0) {
             return new Page(List.of(), 0, tabCounts, subTabCounts, resolvedTab, resolvedSubTab);
         }
 
-        var rankCtx = SectionRanker.Context.build(profile, officialSections, overview);
-        var ranked = SectionRanker.rank(filtered, search.parsedSort(), rankCtx);
-
         int pageNumber = search.pageNumber();
         int pageSize = search.pageSize();
         int from = (pageNumber - 1) * pageSize;
-        if (from >= ranked.size()) {
+        if (from >= matchedSections.size()) {
             return new Page(List.of(), total, tabCounts, subTabCounts, resolvedTab, resolvedSubTab);
         }
-        int to = Math.min(from + pageSize, ranked.size());
-        var slice = ranked.subList(from, to);
+
+        var refs = mapper.references(student, search.termId());
+        var now = OffsetDateTime.now();
+        SortMode sortMode = search.parsedSort();
+
+        List<SectionRanker.Candidate> slice;
+        if (sortMode != SortMode.RECOMMENDED) {
+            // Non-recommended sorts don't depend on schedule alerts or prior studies; load those only for the current page.
+            List<SectionRanker.Candidate> light =
+                    matchedSections.stream()
+                            .map(
+                                    s ->
+                                            new SectionRanker.Candidate(
+                                                    s,
+                                                    null,
+                                                    List.of(),
+                                                    attributions.getOrDefault(
+                                                            s.courseId(), List.of())))
+                            .toList();
+            var sortedLight = SectionRanker.rank(light, sortMode, null);
+            int to = Math.min(from + pageSize, sortedLight.size());
+            var pageLight = sortedLight.subList(from, to);
+            var pageSectionIds = pageLight.stream().map(c -> c.section().id()).toList();
+            var pageCourseIds =
+                    pageLight.stream().map(c -> c.section().courseId()).distinct().toList();
+            var alerts =
+                    refs.isEmpty()
+                            ? Map.<Long, List<ScheduleAlert>>of()
+                            : alertsBySection(student, pageSectionIds);
+            var prior = priorStudiesByCourse(student, search.termId(), pageCourseIds);
+            slice =
+                    pageLight.stream()
+                            .map(
+                                    c -> {
+                                        var s = c.section();
+                                        var history = prior.getOrDefault(s.courseId(), List.of());
+                                        var check =
+                                                EnrollmentRules.check(
+                                                        s,
+                                                        profile,
+                                                        refs,
+                                                        alerts.getOrDefault(s.id(), List.of()),
+                                                        history,
+                                                        now);
+                                        return new SectionRanker.Candidate(
+                                                s, check, history, c.attributions());
+                                    })
+                            .toList();
+        } else {
+            var matchedIds = matchedSections.stream().map(Section::id).toList();
+            var matchedCourseIds =
+                    matchedSections.stream().map(Section::courseId).distinct().toList();
+            var alerts =
+                    refs.isEmpty()
+                            ? Map.<Long, List<ScheduleAlert>>of()
+                            : alertsBySection(student, matchedIds);
+            var prior = priorStudiesByCourse(student, search.termId(), matchedCourseIds);
+            var officialSections =
+                    refs.isEmpty() ? List.<Section>of() : mapper.official(student, search.termId());
+
+            List<SectionRanker.Candidate> candidates = new ArrayList<>(matchedSections.size());
+            for (var s : matchedSections) {
+                var history = prior.getOrDefault(s.courseId(), List.of());
+                var check =
+                        EnrollmentRules.check(
+                                s,
+                                profile,
+                                refs,
+                                alerts.getOrDefault(s.id(), List.of()),
+                                history,
+                                now);
+                candidates.add(
+                        new SectionRanker.Candidate(
+                                s, check, history, attributions.getOrDefault(s.courseId(), List.of())));
+            }
+            var rankCtx = SectionRanker.Context.build(profile, officialSections, overview);
+            var ranked = SectionRanker.rank(candidates, SortMode.RECOMMENDED, rankCtx);
+            int to = Math.min(from + pageSize, ranked.size());
+            slice = ranked.subList(from, to);
+        }
 
         var pageIds = slice.stream().map(c -> c.section().id()).toList();
         var meetings = meetingsBySection(pageIds);
@@ -269,6 +334,7 @@ class StudentEnrollment {
     }
 
     private Map<Long, List<ScheduleAlert>> alertsBySection(long student, List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return Map.of();
         var result = new HashMap<Long, List<ScheduleAlert>>();
         for (var row : mapper.alerts(student, ids)) {
             result.computeIfAbsent(row.sectionId(), ignored -> new ArrayList<>())
@@ -290,6 +356,7 @@ class StudentEnrollment {
 
     private Map<Long, List<PriorStudy>> priorStudiesByCourse(
             long student, long term, List<Long> courseIds) {
+        if (courseIds == null || courseIds.isEmpty()) return Map.of();
         var result = new HashMap<Long, List<PriorStudy>>();
         for (var row : mapper.priorStudies(student, term, courseIds)) {
             result.computeIfAbsent(row.courseId(), ignored -> new ArrayList<>())
@@ -355,20 +422,43 @@ class StudentEnrollment {
             return new RecommendationResponse(List.of(), List.of(), List.of());
         }
 
-        var ids = allSections.stream().map(Section::id).toList();
         var courseIds = allSections.stream().map(Section::courseId).distinct().toList();
-        var alerts = alertsBySection(student, ids);
-        var prior = priorStudiesByCourse(student, term, courseIds);
         var attributions = progress.attributions(student, courseIds);
+        // Only evaluate sections relevant to open graduation gaps or required missing courses
+        List<Section> relevantSections = new ArrayList<>();
+        for (var s : allSections) {
+            if (requiredMissingByCourse.containsKey(s.courseId())) {
+                relevantSections.add(s);
+                continue;
+            }
+            boolean hitsOpen =
+                    attributions.getOrDefault(s.courseId(), List.of()).stream()
+                            .anyMatch(a -> openGraduationById.containsKey(a.categoryId()));
+            if (hitsOpen) {
+                relevantSections.add(s);
+            }
+        }
+        if (relevantSections.isEmpty()) {
+            return new RecommendationResponse(List.of(), List.of(), List.of());
+        }
+
         var profile = mapper.profile(student);
         var refs = mapper.references(student, term);
+        var relevantIds = relevantSections.stream().map(Section::id).toList();
+        var relevantCourseIds =
+                relevantSections.stream().map(Section::courseId).distinct().toList();
+        var alerts =
+                refs.isEmpty()
+                        ? Map.<Long, List<ScheduleAlert>>of()
+                        : alertsBySection(student, relevantIds);
+        var prior = priorStudiesByCourse(student, term, relevantCourseIds);
         var now = OffsetDateTime.now();
 
         Map<Long, Set<Long>> availableCoursesByCategory = new HashMap<>();
         Set<Long> directlyAvailableCourseIds = new HashSet<>();
         Map<Long, List<Check>> checksByCourse = new HashMap<>();
 
-        for (var s : allSections) {
+        for (var s : relevantSections) {
             var history = prior.getOrDefault(s.courseId(), List.of());
             var check =
                     EnrollmentRules.check(
