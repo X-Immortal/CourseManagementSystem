@@ -7,16 +7,27 @@ import type {
   Notice,
   RecommendationResponse,
   Search,
+  SearchPage,
   Source,
 } from './types';
 export function enrollmentApi(http: AxiosInstance) {
   return {
-    async search(termId: number, filters: Search, page: number, size: number) {
-      const params = Object.fromEntries(
+    async search(
+      termId: number,
+      filters: Search,
+      page: number,
+      size: number,
+      options?: { autoRoute?: boolean },
+    ) {
+      const params: Record<string, unknown> = Object.fromEntries(
         Object.entries(filters).filter(([, v]) => v !== '' && v !== false),
       );
+      if (options?.autoRoute) {
+        delete params.tab;
+        delete params.subTab;
+      }
       return (
-        await http.get<{ items: Entry[]; total: number }>('/student/sections', {
+        await http.get<SearchPage>('/student/sections', {
           params: { ...params, termId, page, size },
         })
       ).data;

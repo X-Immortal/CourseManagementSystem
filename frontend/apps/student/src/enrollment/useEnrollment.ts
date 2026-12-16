@@ -2,8 +2,19 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { apiErrorMessage, toApiClientError, usePortal } from '@cms/shared';
 import { enrollmentApi } from './api';
-import { blankFilters, filtersFromQuery, queryFromFilters } from './filters';
-import type { Entry, FilterOptions, Gap, Reason, RecommendationResponse, Search } from './types';
+import { blankFilters, defaultSubTabFor, filtersFromQuery, queryFromFilters } from './filters';
+import type {
+  Entry,
+  FilterOptions,
+  Gap,
+  GapShortcut,
+  Reason,
+  RecommendationResponse,
+  Search,
+  SectionSubTab,
+  SectionTab,
+  SortMode,
+} from './types';
 interface Pending {
   user: number;
   term: number;
@@ -23,7 +34,13 @@ export function useEnrollment() {
     official = ref<Entry[]>([]),
     gaps = ref<Gap[]>([]),
     filterOptions = ref<FilterOptions>({ campuses: [], departments: [], categories: [] }),
-    recommendations = ref<RecommendationResponse>({ items: [], unavailableGaps: [] });
+    recommendations = ref<RecommendationResponse>({
+      gapShortcuts: [],
+      items: [],
+      unavailableGaps: [],
+    }),
+    tabCounts = ref<Record<string, number>>({}),
+    subTabCounts = ref<Record<string, number>>({});
   const page = computed(() => Math.max(1, Math.trunc(Number(route.query.page) || 1))),
     size = 8,
     total = ref(0);
@@ -72,12 +89,30 @@ export function useEnrollment() {
       request = ++searchRequest;
     if (id === null) return;
     const query = filtersFromQuery(route.query);
+    const shouldAutoRoute =
+      !route.query.tab && (Boolean(query.categoryId) || Boolean(query.courseId));
     Object.assign(filters, query);
     loading.value = true;
     error.value = '';
     try {
-      const data = await client.search(id, query, page.value, size);
+      const data = await client.search(id, query, page.value, size, {
+        autoRoute: shouldAutoRoute,
+      });
       if (request !== searchRequest) return;
+      tabCounts.value = data.tabCounts ?? {};
+      subTabCounts.value = data.subTabCounts ?? {};
+      if (shouldAutoRoute && data.resolvedTab) {
+        const nextFilters: Search = {
+          ...query,
+          tab: data.resolvedTab,
+          subTab: data.resolvedSubTab ?? defaultSubTabFor(data.resolvedTab),
+        };
+        const nextQuery = queryFromFilters(route.query, nextFilters);
+        nextQuery.tab = data.resolvedTab;
+        if (nextFilters.subTab) nextQuery.subTab = nextFilters.subTab;
+        await router.replace({ path: route.path, query: nextQuery });
+        return;
+      }
       const last = Math.max(1, Math.ceil(data.total / size));
       if (page.value > last) {
         await setPage(last);
@@ -106,13 +141,19 @@ export function useEnrollment() {
         client.official(id),
         client.gaps(id),
         client.filters(id),
-        client.recommendations(id).catch(() => ({ items: [], unavailableGaps: [] })),
+        client
+          .recommendations(id)
+          .catch(() => ({ gapShortcuts: [], items: [], unavailableGaps: [] })),
       ]);
       if (request === supportRequest) {
         official.value = refs;
         gaps.value = opts;
         filterOptions.value = options;
-        recommendations.value = rec;
+        recommendations.value = {
+          gapShortcuts: rec.gapShortcuts ?? [],
+          items: rec.items ?? [],
+          unavailableGaps: rec.unavailableGaps ?? [],
+        };
       }
     } catch (e) {
       if (request === supportRequest) supportError.value = apiErrorMessage(e);
@@ -122,6 +163,42 @@ export function useEnrollment() {
   }
   async function apply(clear = false) {
     const query = queryFromFilters(route.query, filters, clear);
+    if (router.resolve({ path: route.path, query }).fullPath === route.fullPath) await search();
+    else await router.replace({ path: route.path, query });
+  }
+  async function selectTab(tab: SectionTab, keepSearch = false) {
+    filters.tab = tab;
+    filters.subTab = defaultSubTabFor(tab);
+    if (!keepSearch) {
+      filters.categoryId = '';
+      filters.courseId = '';
+    }
+    const query = queryFromFilters(route.query, filters);
+    if (tab === 'MAJOR' && !route.query.tab) {
+      // Explicit click stays clean on default tab
+      delete query.tab;
+    }
+    if (router.resolve({ path: route.path, query }).fullPath === route.fullPath) await search();
+    else await router.replace({ path: route.path, query });
+  }
+  async function selectSubTab(subTab: SectionSubTab) {
+    filters.subTab = subTab;
+    filters.categoryId = '';
+    filters.courseId = '';
+    await apply();
+  }
+  async function selectSort(sort: SortMode) {
+    filters.sort = sort;
+    await apply();
+  }
+  async function jumpToGap(shortcut: GapShortcut) {
+    const next = blankFilters(shortcut.tab, shortcut.subTab ?? undefined);
+    next.sort = filters.sort;
+    if (shortcut.categoryId) next.categoryId = String(shortcut.categoryId);
+    Object.assign(filters, next);
+    const query = queryFromFilters(route.query, filters);
+    query.tab = shortcut.tab;
+    if (next.subTab) query.subTab = next.subTab;
     if (router.resolve({ path: route.path, query }).fullPath === route.fullPath) await search();
     else await router.replace({ path: route.path, query });
   }
@@ -146,7 +223,9 @@ export function useEnrollment() {
       official.value = [];
       gaps.value = [];
       filterOptions.value = { campuses: [], departments: [], categories: [] };
-      recommendations.value = { items: [], unavailableGaps: [] };
+      recommendations.value = { gapShortcuts: [], items: [], unavailableGaps: [] };
+      tabCounts.value = {};
+      subTabCounts.value = {};
       actionError.value = '';
       rejected.value = [];
       notice.value = '';
@@ -269,6 +348,8 @@ export function useEnrollment() {
     gaps,
     filterOptions,
     recommendations,
+    tabCounts,
+    subTabCounts,
     page,
     size,
     total,
@@ -289,6 +370,10 @@ export function useEnrollment() {
     search,
     support,
     apply,
+    selectTab,
+    selectSubTab,
+    selectSort,
+    jumpToGap,
     setPage,
     open,
     pick,

@@ -52,8 +52,153 @@ class StudentEnrollment {
         if (search.categoryId() != null) {
             categoryCourseIds = progress.gapCourseIds(student, search.termId(), search.categoryId());
         }
-        var matches = mapper.search(student, search, categoryCourseIds);
-        return new Page(entries(student, search.termId(), matches.getRecords()), matches.getTotal());
+        var allSections =
+                mapper.searchAllSections(
+                        student, new EnrollmentMapper.SearchFilter(search, categoryCourseIds));
+        Map<String, Integer> tabCounts = emptyTabCounts();
+        SectionTab requestedTab = search.parsedTab();
+        SectionSubTab requestedSubTab = search.parsedSubTab();
+        Map<String, Integer> subTabCounts = emptySubTabCounts(requestedTab);
+
+        if (allSections.isEmpty()) {
+            String resolvedTab = requestedTab == null ? null : requestedTab.name();
+            String resolvedSubTab = requestedSubTab == null ? null : requestedSubTab.name();
+            if (requestedTab == null && search.categoryId() != null) {
+                var overview = progress.overview(student, search.termId());
+                var route = resolveCategoryRoute(overview, search.categoryId());
+                if (route != null) {
+                    resolvedTab = route.tab().name();
+                    resolvedSubTab = route.subTab() == null ? null : route.subTab().name();
+                }
+            }
+            return new Page(List.of(), 0, tabCounts, subTabCounts, resolvedTab, resolvedSubTab);
+        }
+
+        var ids = allSections.stream().map(Section::id).toList();
+        var courseIds = allSections.stream().map(Section::courseId).distinct().toList();
+        var alerts = alertsBySection(student, ids);
+        var prior = priorStudiesByCourse(student, search.termId(), courseIds);
+        var attributions = progress.attributions(student, courseIds);
+        var profile = mapper.profile(student);
+        var refs = mapper.references(student, search.termId());
+        var officialSections = mapper.official(student, search.termId());
+        var overview = progress.overview(student, search.termId());
+        var degradedPlan = SectionClassifier.isDegradedPlan(overview);
+        var now = OffsetDateTime.now();
+
+        List<SectionRanker.Candidate> filtered = new ArrayList<>();
+        SectionClassifier.Classification firstClassification = null;
+
+        for (var s : allSections) {
+            var attrs = attributions.getOrDefault(s.courseId(), List.of());
+            var cls = SectionClassifier.classify(s, profile, attrs, degradedPlan);
+            if (firstClassification == null) firstClassification = cls;
+
+            for (var t : cls.tabs()) {
+                tabCounts.merge(t.name(), 1, Integer::sum);
+            }
+            if (requestedTab != null && cls.tabs().contains(requestedTab)) {
+                var st = cls.subTabFor(requestedTab);
+                if (st != null) {
+                    subTabCounts.merge(st.name(), 1, Integer::sum);
+                }
+            }
+
+            if (requestedTab != null && !cls.matches(requestedTab, requestedSubTab)) {
+                continue;
+            }
+
+            var history = prior.getOrDefault(s.courseId(), List.of());
+            var check =
+                    EnrollmentRules.check(
+                            s, profile, refs, alerts.getOrDefault(s.id(), List.of()), history, now);
+            filtered.add(new SectionRanker.Candidate(s, check, history, attrs));
+        }
+
+        String resolvedTab = requestedTab == null ? null : requestedTab.name();
+        String resolvedSubTab = requestedSubTab == null ? null : requestedSubTab.name();
+        if (requestedTab == null && (search.categoryId() != null || search.courseId() != null)) {
+            SectionClassifier.TabRoute route =
+                    search.categoryId() != null
+                            ? resolveCategoryRoute(overview, search.categoryId())
+                            : null;
+            if (route == null && firstClassification != null) {
+                route =
+                        new SectionClassifier.TabRoute(
+                                firstClassification.primaryTab(),
+                                firstClassification.subTabFor(firstClassification.primaryTab()));
+            }
+            if (route != null) {
+                resolvedTab = route.tab().name();
+                resolvedSubTab = route.subTab() == null ? null : route.subTab().name();
+            }
+        }
+
+        long total = filtered.size();
+        if (total == 0) {
+            return new Page(List.of(), 0, tabCounts, subTabCounts, resolvedTab, resolvedSubTab);
+        }
+
+        var rankCtx = SectionRanker.Context.build(profile, officialSections, overview);
+        var ranked = SectionRanker.rank(filtered, search.parsedSort(), rankCtx);
+
+        int pageNumber = search.pageNumber();
+        int pageSize = search.pageSize();
+        int from = (pageNumber - 1) * pageSize;
+        if (from >= ranked.size()) {
+            return new Page(List.of(), total, tabCounts, subTabCounts, resolvedTab, resolvedSubTab);
+        }
+        int to = Math.min(from + pageSize, ranked.size());
+        var slice = ranked.subList(from, to);
+
+        var pageIds = slice.stream().map(c -> c.section().id()).toList();
+        var meetings = meetingsBySection(pageIds);
+        var entries =
+                slice.stream()
+                        .map(
+                                c ->
+                                        new Entry(
+                                                c.section(),
+                                                meetings.getOrDefault(c.section().id(), List.of()),
+                                                c.check(),
+                                                c.priorStudies(),
+                                                c.attributions()))
+                        .toList();
+
+        return new Page(entries, total, tabCounts, subTabCounts, resolvedTab, resolvedSubTab);
+    }
+
+    private static Map<String, Integer> emptyTabCounts() {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        for (var t : SectionTab.values()) {
+            map.put(t.name(), 0);
+        }
+        return map;
+    }
+
+    private static Map<String, Integer> emptySubTabCounts(SectionTab tab) {
+        Map<String, Integer> map = new LinkedHashMap<>();
+        if (tab == SectionTab.PUBLIC) {
+            map.put(SectionSubTab.GENERAL_EDU.name(), 0);
+            map.put(SectionSubTab.SCIENCE_LIGHT.name(), 0);
+            map.put(SectionSubTab.PUBLIC_ELECTIVE.name(), 0);
+        } else if (tab == SectionTab.GENERAL_REQUIRED) {
+            map.put(SectionSubTab.MATH.name(), 0);
+            map.put(SectionSubTab.ENGLISH.name(), 0);
+            map.put(SectionSubTab.POLITICS_MILITARY.name(), 0);
+            map.put(SectionSubTab.COMPUTER.name(), 0);
+        }
+        return map;
+    }
+
+    private static SectionClassifier.TabRoute resolveCategoryRoute(
+            ProgressModels.Overview overview, Long categoryId) {
+        if (overview == null || overview.categories() == null || categoryId == null) return null;
+        return overview.categories().stream()
+                .filter(c -> c.id() == categoryId)
+                .findFirst()
+                .map(c -> SectionClassifier.classifyCategory(c.path(), c.name()))
+                .orElse(null);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -167,11 +312,11 @@ class StudentEnrollment {
     public RecommendationResponse recommendations(long student, long term) {
         var overview = progress.overview(student, term);
         if (overview == null || overview.categories() == null) {
-            return new RecommendationResponse(List.of(), List.of());
+            return new RecommendationResponse(List.of(), List.of(), List.of());
         }
 
         Map<Long, ProgressModels.CategoryProgress> openGraduationById = new LinkedHashMap<>();
-        Map<Long, ProgressModels.CategoryProgress> openAnyById = new LinkedHashMap<>();
+        Set<Long> parentWithOpenChild = new HashSet<>();
         Map<Long, ProgressModels.CourseLine> requiredMissingByCourse = new LinkedHashMap<>();
         Map<Long, String> requiredCategoryPath = new HashMap<>();
 
@@ -182,152 +327,167 @@ class StudentEnrollment {
                                     || cat.counts().remainingCourses() > 0
                                     || !cat.actionableMissing().isEmpty());
             if (!open) continue;
-            openAnyById.put(cat.id(), cat);
             boolean isGrad = !"ADVISORY".equalsIgnoreCase(cat.requirementLevel());
-            if (isGrad) {
-                openGraduationById.put(cat.id(), cat);
-                for (var line : cat.actionableMissing()) {
-                    requiredMissingByCourse.putIfAbsent(line.courseId(), line);
-                    requiredCategoryPath.putIfAbsent(line.courseId(), cat.path());
-                }
+            if (!isGrad) continue;
+            openGraduationById.put(cat.id(), cat);
+            if (cat.parentId() != null) {
+                parentWithOpenChild.add(cat.parentId());
+            }
+            for (var line : cat.actionableMissing()) {
+                requiredMissingByCourse.putIfAbsent(line.courseId(), line);
+                requiredCategoryPath.putIfAbsent(line.courseId(), cat.path());
             }
         }
 
-        // 查询本学期开放的无冲突、未满候选班（最多取 100 条用于确定性筛选与排序）
-        var searchQuery =
+        if (openGraduationById.isEmpty() && requiredMissingByCourse.isEmpty()) {
+            return new RecommendationResponse(List.of(), List.of(), List.of());
+        }
+
+        // Full-catalog scan for this term (fixes legacy 100-section truncation)
+        var allQuery =
                 new Search(
                         term, null, null, null, null, null, null, null, null, null, null, null,
-                        null, null, null, true, true, 1, 100);
-        var availableEntries = entries(student, term, mapper.search(student, searchQuery, null).getRecords());
-
-        Set<Long> alreadyRecommendedCourseIds = new HashSet<>();
-        List<RecommendationItem> candidates = new ArrayList<>();
-
-        for (var entry : availableEntries) {
-            var sec = entry.section();
-            if (sec.source() != null) continue; // 本学期已在修
-            boolean passedBefore = entry.priorStudies().stream().anyMatch(PriorStudy::passed);
-            if (passedBefore) continue;
-            boolean blockedByRule =
-                    entry.check().addBlocks().stream()
-                            .anyMatch(
-                                    r ->
-                                            r.kind() == ReasonKind.CONFLICT
-                                                    || r.kind() == ReasonKind.FULL
-                                                    || r.kind() == ReasonKind.SAME_COURSE
-                                                    || r.kind() == ReasonKind.MAJOR
-                                                    || r.kind() == ReasonKind.ENTRY_YEAR);
-            if (blockedByRule) continue;
-
-            // 筛选对尚缺培养节点有明确归属的路径
-            List<ProgressModels.CategoryProgress> hitOpenGrad = new ArrayList<>();
-            List<ProgressModels.CategoryProgress> hitOpenAny = new ArrayList<>();
-            BigDecimal bestCredits = sec.credits();
-
-            for (var attr : entry.attributions()) {
-                var gradCat = openGraduationById.get(attr.categoryId());
-                if (gradCat != null) hitOpenGrad.add(gradCat);
-                var anyCat = openAnyById.get(attr.categoryId());
-                if (anyCat != null) {
-                    hitOpenAny.add(anyCat);
-                    if (attr.recognizedCredits() != null && attr.recognizedCredits().compareTo(BigDecimal.ZERO) > 0) {
-                        bestCredits = attr.recognizedCredits();
-                    }
-                }
-            }
-
-            boolean isRequiredMissing = requiredMissingByCourse.containsKey(sec.courseId());
-            if (!isRequiredMissing && hitOpenAny.isEmpty()) {
-                continue;
-            }
-            // 同课程优先展示第一个无冲突教学班
-            if (!alreadyRecommendedCourseIds.add(sec.courseId())) {
-                continue;
-            }
-
-            RecommendationGroup group;
-            String groupLabel;
-            List<String> matchedPaths;
-            String primaryGapText;
-
-            if (isRequiredMissing) {
-                group = RecommendationGroup.REQUIRED_GAP;
-                groupLabel = "毕业必达缺口";
-                String reqPath = requiredCategoryPath.getOrDefault(sec.courseId(), "毕业必选");
-                matchedPaths = List.of(reqPath);
-                primaryGapText = reqPath + " 必选课尚未修读";
-            } else if (!hitOpenGrad.isEmpty()) {
-                group = RecommendationGroup.SUGGESTED;
-                groupLabel = "方案建议补足";
-                matchedPaths = hitOpenGrad.stream().map(ProgressModels.CategoryProgress::path).distinct().toList();
-                var first = hitOpenGrad.getFirst();
-                primaryGapText =
-                        first.name()
-                                + "尚缺 "
-                                + first.counts().remainingCredits().stripTrailingZeros().toPlainString()
-                                + " 学分";
-            } else {
-                group = RecommendationGroup.ELECTIVE;
-                groupLabel = "可选拓展";
-                matchedPaths = hitOpenAny.stream().map(ProgressModels.CategoryProgress::path).distinct().toList();
-                var first = hitOpenAny.getFirst();
-                primaryGapText =
-                        first.name()
-                                + "可继续补足（尚缺 "
-                                + first.counts().remainingCredits().stripTrailingZeros().toPlainString()
-                                + " 学分）";
-            }
-
-            int remainingSeats = Math.max(0, sec.capacity() - sec.occupied());
-            String reason =
-                    primaryGapText
-                            + " · "
-                            + sec.classCode()
-                            + " 班与当前课表无冲突 · 快照余量 "
-                            + remainingSeats
-                            + "/"
-                            + sec.capacity()
-                            + " · 通过后预计计入 "
-                            + bestCredits.stripTrailingZeros().toPlainString()
-                            + " 学分";
-            candidates.add(new RecommendationItem(entry, group, groupLabel, reason, matchedPaths));
+                        null, null, null, false, false, 1, 100, null, null, null);
+        var allSections =
+                mapper.searchAllSections(
+                        student, new EnrollmentMapper.SearchFilter(allQuery, null));
+        if (allSections.isEmpty()) {
+            return new RecommendationResponse(List.of(), List.of(), List.of());
         }
 
-        candidates.sort(
-                Comparator.comparingInt((RecommendationItem item) -> item.group().ordinal())
-                        .thenComparing(item -> -item.matchedGapPaths().size())
-                        .thenComparing(item -> item.entry().section().code())
-                        .thenComparing(item -> item.entry().section().classCode()));
+        var ids = allSections.stream().map(Section::id).toList();
+        var courseIds = allSections.stream().map(Section::courseId).distinct().toList();
+        var alerts = alertsBySection(student, ids);
+        var prior = priorStudiesByCourse(student, term, courseIds);
+        var attributions = progress.attributions(student, courseIds);
+        var profile = mapper.profile(student);
+        var refs = mapper.references(student, term);
+        var now = OffsetDateTime.now();
 
-        List<RecommendationItem> limited = candidates.size() > 18 ? candidates.subList(0, 18) : candidates;
+        Map<Long, Set<Long>> availableCoursesByCategory = new HashMap<>();
+        Set<Long> directlyAvailableCourseIds = new HashSet<>();
+        Map<Long, List<Check>> checksByCourse = new HashMap<>();
 
-        // 统计本学期有班但全被冲突或已满阻塞的必选缺口课程
+        for (var s : allSections) {
+            var history = prior.getOrDefault(s.courseId(), List.of());
+            var check =
+                    EnrollmentRules.check(
+                            s, profile, refs, alerts.getOrDefault(s.id(), List.of()), history, now);
+            checksByCourse.computeIfAbsent(s.courseId(), ignored -> new ArrayList<>()).add(check);
+
+            boolean passedBefore = history.stream().anyMatch(PriorStudy::passed);
+            boolean directlyAvailable =
+                    s.source() == null && !passedBefore && check.addBlocks().isEmpty();
+            if (!directlyAvailable) continue;
+
+            directlyAvailableCourseIds.add(s.courseId());
+            for (var attr : attributions.getOrDefault(s.courseId(), List.of())) {
+                if (openGraduationById.containsKey(attr.categoryId())) {
+                    availableCoursesByCategory
+                            .computeIfAbsent(attr.categoryId(), ignored -> new HashSet<>())
+                            .add(s.courseId());
+                }
+            }
+        }
+
+        // Build cross-category gap shortcuts (prefer leaf/concrete open graduation nodes)
+        List<GapShortcut> shortcuts = new ArrayList<>();
+        Set<String> seenShortcutKeys = new HashSet<>();
+        List<ProgressModels.CategoryProgress> sortedOpenNodes =
+                openGraduationById.values().stream()
+                        .filter(
+                                c ->
+                                        !parentWithOpenChild.contains(c.id())
+                                                || !c.actionableMissing().isEmpty())
+                        .sorted(
+                                Comparator.comparingInt(
+                                                (ProgressModels.CategoryProgress c) ->
+                                                        c.actionableMissing().isEmpty() ? 1 : 0)
+                                        .thenComparing(
+                                                c -> c.counts().remainingCredits(),
+                                                Comparator.reverseOrder())
+                                        .thenComparingInt(c -> -c.counts().remainingCourses())
+                                        .thenComparingLong(ProgressModels.CategoryProgress::id))
+                        .toList();
+
+        for (var cat : sortedOpenNodes) {
+            int availCount =
+                    availableCoursesByCategory.getOrDefault(cat.id(), Set.of()).size();
+            int missingReq = cat.actionableMissing().size();
+            if (availCount == 0 && missingReq == 0) continue;
+
+            var route = SectionClassifier.classifyCategory(cat.path(), cat.name());
+            String tabName = route.tab().name();
+            String subTabName = route.subTab() == null ? null : route.subTab().name();
+            String dedupKey = tabName + ":" + (subTabName == null ? "" : subTabName) + ":" + cat.id();
+            if (!seenShortcutKeys.add(dedupKey)) continue;
+
+            BigDecimal remCredits = cat.counts().remainingCredits();
+            String detail;
+            if (missingReq > 0) {
+                long availReq =
+                        cat.actionableMissing().stream()
+                                .filter(m -> directlyAvailableCourseIds.contains(m.courseId()))
+                                .count();
+                detail =
+                        "尚缺 "
+                                + missingReq
+                                + " 门必选"
+                                + (availReq > 0
+                                        ? "（" + availReq + " 门可选）"
+                                        : availCount > 0 ? "（" + availCount + " 门无冲突）" : "（本学期暂不可直选）");
+            } else if (remCredits.signum() > 0) {
+                detail =
+                        "尚缺 "
+                                + remCredits.stripTrailingZeros().toPlainString()
+                                + " 学分（"
+                                + availCount
+                                + " 门无冲突）";
+            } else {
+                detail =
+                        "尚缺 "
+                                + cat.counts().remainingCourses()
+                                + " 门（"
+                                + availCount
+                                + " 门无冲突）";
+            }
+
+            shortcuts.add(
+                    new GapShortcut(
+                            tabName,
+                            subTabName,
+                            cat.id(),
+                            cat.name(),
+                            detail,
+                            availCount,
+                            missingReq,
+                            remCredits));
+            if (shortcuts.size() >= 6) break;
+        }
+
+        // Build unavailable required-gap alerts (offered this term, but all sections blocked)
         List<UnavailableGap> unavailable = new ArrayList<>();
         for (var reqEntry : requiredMissingByCourse.entrySet()) {
             long courseId = reqEntry.getKey();
-            if (alreadyRecommendedCourseIds.contains(courseId)) continue;
+            if (directlyAvailableCourseIds.contains(courseId)) continue;
             var line = reqEntry.getValue();
             if (line.offeringStatus() != ProgressModels.OfferingStatus.OFFERED_CURRENT_TERM) continue;
 
-            var allSectionsQuery =
-                    new Search(
-                            term, null, null, null, null, null, null, null, null, courseId, null,
-                            null, null, null, null, false, false, 1, 20);
-            var allForCourse = entries(student, term, mapper.search(student, allSectionsQuery, null).getRecords());
-            if (allForCourse.isEmpty()) continue;
+            var checks = checksByCourse.getOrDefault(courseId, List.of());
+            if (checks.isEmpty()) continue;
 
             long conflictCount =
-                    allForCourse.stream()
+                    checks.stream()
                             .filter(
-                                    e ->
-                                            e.check().addBlocks().stream()
+                                    c ->
+                                            c.addBlocks().stream()
                                                     .anyMatch(r -> r.kind() == ReasonKind.CONFLICT))
                             .count();
             long fullCount =
-                    allForCourse.stream()
+                    checks.stream()
                             .filter(
-                                    e ->
-                                            e.check().addBlocks().stream()
+                                    c ->
+                                            c.addBlocks().stream()
                                                     .anyMatch(r -> r.kind() == ReasonKind.FULL))
                             .count();
             List<String> parts = new ArrayList<>();
@@ -340,10 +500,10 @@ class StudentEnrollment {
                             line.code(),
                             line.name(),
                             requiredCategoryPath.getOrDefault(courseId, "培养方案必选"),
-                            "本学期共 " + allForCourse.size() + " 个班：" + String.join("，", parts)));
+                            "本学期共 " + checks.size() + " 个班：" + String.join("，", parts)));
         }
 
-        return new RecommendationResponse(limited, unavailable);
+        return new RecommendationResponse(shortcuts, List.of(), unavailable);
     }
 
     List<Event> history(long student, long term) {

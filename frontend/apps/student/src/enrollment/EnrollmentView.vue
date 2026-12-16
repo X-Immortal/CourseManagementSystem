@@ -9,9 +9,20 @@ import {
   ElSelect,
   ElTag,
 } from 'element-plus';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useEnrollment } from './useEnrollment';
-import { days, reasonLabel, scheduleOf, sourceLabel, type Entry, type Search } from './types';
+import {
+  PRIMARY_TABS,
+  SORT_OPTIONS,
+  SUB_TABS,
+  days,
+  reasonLabel,
+  scheduleOf,
+  sourceLabel,
+  type Entry,
+  type Search,
+  type SectionTab,
+} from './types';
 import ScheduleGrid from './ScheduleGrid.vue';
 import RuleMessages from './RuleMessages.vue';
 import SectionFacts from './SectionFacts.vue';
@@ -25,6 +36,8 @@ const {
   gaps,
   filterOptions,
   recommendations,
+  tabCounts,
+  subTabCounts,
   page,
   size,
   total,
@@ -45,12 +58,31 @@ const {
   search,
   support,
   apply,
+  selectTab,
+  selectSubTab,
+  selectSort,
+  jumpToGap,
   setPage,
   open,
   pick,
   submit,
   reconcile,
 } = useEnrollment();
+const recCollapsed = ref(false);
+const activeSubTabs = computed(() => SUB_TABS[filters.tab] ?? []);
+const hasSearchText = computed(() =>
+  Boolean(filters.keyword || filters.code || filters.name || filters.teacher),
+);
+const otherTabMatches = computed(() => {
+  if (!hasSearchText.value) return [];
+  return PRIMARY_TABS.filter((t) => t.key !== filters.tab && (tabCounts.value[t.key] ?? 0) > 0).map(
+    (t) => ({
+      key: t.key as SectionTab,
+      label: t.label,
+      count: tabCounts.value[t.key] ?? 0,
+    }),
+  );
+});
 const more: {
   key: keyof Pick<Search, 'code' | 'name' | 'teacher'>;
   label: string;
@@ -128,69 +160,91 @@ const confirmVisible = computed({
     </div>
     <p v-if="notice" class="en-success" role="status">{{ notice }}</p>
     <section
-      v-if="recommendations.items.length || recommendations.unavailableGaps.length"
-      class="en-panel en-rec-panel"
-      aria-label="本学期建议先看"
+      v-if="recommendations.gapShortcuts.length || recommendations.unavailableGaps.length"
+      class="en-panel en-rec-bar"
+      aria-label="本学期选课建议"
     >
-      <div class="en-row">
-        <div>
-          <h2>本学期建议先看</h2>
-          <p class="en-muted">
-            基于培养方案缺口、本学期开课快照与当前课表冲突检查生成；仅作选课参考，正式选课请在学校系统完成。
-          </p>
+      <div class="en-rec-bar-head">
+        <div class="en-rec-bar-title">
+          <h2>本学期选课建议</h2>
+          <span class="en-muted">跨分类培养缺口直达 · 列表已按约束条件综合排序</span>
         </div>
+        <el-button link size="small" @click="recCollapsed = !recCollapsed">
+          {{ recCollapsed ? '展开建议' : '收起' }}
+        </el-button>
       </div>
-      <div v-if="recommendations.items.length" class="en-rec-grid">
-        <article
-          v-for="rec in recommendations.items.slice(0, 6)"
-          :key="rec.entry.section.id"
-          class="en-rec-card"
-        >
-          <div class="en-rec-head">
+      <template v-if="!recCollapsed">
+        <div v-if="recommendations.gapShortcuts.length" class="en-gap-pills">
+          <button
+            v-for="s in recommendations.gapShortcuts.slice(0, 4)"
+            :key="`${s.tab}-${s.subTab ?? ''}-${s.categoryId ?? s.label}`"
+            type="button"
+            class="en-gap-pill"
+            :class="{
+              urgent: s.missingRequiredCount > 0,
+              active:
+                filters.tab === s.tab &&
+                (!s.categoryId || filters.categoryId === String(s.categoryId)),
+            }"
+            @click="jumpToGap(s)"
+          >
             <el-tag
-              :type="
-                rec.group === 'REQUIRED_GAP'
-                  ? 'danger'
-                  : rec.group === 'SUGGESTED'
-                    ? 'warning'
-                    : 'info'
-              "
+              :type="s.missingRequiredCount > 0 ? 'danger' : 'warning'"
               size="small"
               effect="plain"
             >
-              {{ rec.groupLabel }}
+              {{ PRIMARY_TABS.find((t) => t.key === s.tab)?.label ?? s.tab }}
             </el-tag>
-            <strong>{{ rec.entry.section.name }}</strong>
-            <small>{{ rec.entry.section.code }} · {{ rec.entry.section.classCode }} 班</small>
-          </div>
-          <p class="en-rec-meta">
-            {{ rec.entry.section.teacher }} · {{ rec.entry.section.campus }} ·
-            {{ rec.entry.section.credits }} 学分 · {{ scheduleOf(rec.entry) }}
-          </p>
-          <p class="en-rec-reason">{{ rec.reason }}</p>
-          <div class="en-rec-actions">
-            <el-button size="small" @click="pick(rec.entry)">
-              {{
-                selected.some((s) => s.section.id === rec.entry.section.id)
-                  ? '移出课表预览'
-                  : '加入课表预览'
-              }}
-            </el-button>
-            <el-button size="small" link type="primary" @click="open(rec.entry)">
-              教学班详情
-            </el-button>
-          </div>
-        </article>
-      </div>
-      <div v-if="recommendations.unavailableGaps.length" class="en-rec-unavail">
-        <strong>部分必选缺口暂未直接推荐：</strong>
-        <ul>
-          <li v-for="u in recommendations.unavailableGaps.slice(0, 5)" :key="u.courseId">
-            {{ u.name }}（{{ u.code }} · {{ u.categoryPath }}）— {{ u.reason }}
-          </li>
-        </ul>
-      </div>
+            <strong>{{ s.label }}</strong>
+            <span class="en-gap-detail">{{ s.detail }}</span>
+          </button>
+        </div>
+        <div v-if="recommendations.unavailableGaps.length" class="en-rec-unavail">
+          <strong>阻塞必选预警：</strong>
+          <ul>
+            <li v-for="u in recommendations.unavailableGaps.slice(0, 5)" :key="u.courseId">
+              {{ u.name }}（{{ u.code }} · {{ u.categoryPath }}）— {{ u.reason }}
+            </li>
+          </ul>
+        </div>
+      </template>
     </section>
+    <nav class="en-tabs-wrap" aria-label="课程分类导航">
+      <div class="en-primary-tabs" role="tablist">
+        <button
+          v-for="t in PRIMARY_TABS"
+          :key="t.key"
+          type="button"
+          role="tab"
+          class="en-tab-btn"
+          :class="{ active: filters.tab === t.key }"
+          :aria-selected="filters.tab === t.key"
+          @click="selectTab(t.key)"
+        >
+          <span>{{ t.label }}</span>
+          <span v-if="tabCounts[t.key] !== undefined" class="en-tab-count">
+            {{ tabCounts[t.key] }}
+          </span>
+        </button>
+      </div>
+      <div v-if="activeSubTabs.length" class="en-sub-tabs" role="tablist" aria-label="二级分类">
+        <button
+          v-for="st in activeSubTabs"
+          :key="st.key"
+          type="button"
+          role="tab"
+          class="en-subtab-btn"
+          :class="{ active: filters.subTab === st.key }"
+          :aria-selected="filters.subTab === st.key"
+          @click="selectSubTab(st.key)"
+        >
+          <span>{{ st.label }}</span>
+          <span v-if="subTabCounts[st.key] !== undefined" class="en-tab-count">
+            {{ subTabCounts[st.key] }}
+          </span>
+        </button>
+      </div>
+    </nav>
     <form class="en-panel search-form" @submit.prevent="apply()">
       <div class="en-query">
         <div class="en-query-field">
@@ -315,17 +369,48 @@ const confirmVisible = computed({
       <h2>
         候选教学班 <small v-if="!loading && !error">{{ total }} 个</small>
       </h2>
-      <el-button :disabled="selected.length < 2" @click="compare = true">
-        比较教学班（{{ selected.length }}）
-      </el-button>
+      <div class="en-list-controls">
+        <label class="en-sort-control">
+          <span class="en-muted">排序</span>
+          <el-select
+            :model-value="filters.sort"
+            aria-label="排序方式"
+            size="small"
+            class="en-sort-select"
+            @change="(val) => selectSort(val)"
+          >
+            <el-option
+              v-for="opt in SORT_OPTIONS"
+              :key="opt.value"
+              :value="opt.value"
+              :label="opt.label"
+            />
+          </el-select>
+        </label>
+        <el-button :disabled="selected.length < 2" @click="compare = true">
+          比较教学班（{{ selected.length }}）
+        </el-button>
+      </div>
+    </div>
+    <div v-if="!loading && !error && otherTabMatches.length" class="en-cross-hint" role="status">
+      <span>其他分类也有匹配：</span>
+      <button
+        v-for="m in otherTabMatches"
+        :key="m.key"
+        type="button"
+        class="en-cross-link"
+        @click="selectTab(m.key, true)"
+      >
+        {{ m.label }} ({{ m.count }})
+      </button>
     </div>
     <div v-if="error" class="en-panel" role="alert">
       {{ error }} <el-button @click="search">重新查询</el-button>
     </div>
     <p v-else-if="loading" class="en-panel" role="status">正在查询教学班…</p>
     <div v-else-if="!items.length" class="en-panel">
-      <h3>没有匹配的教学班</h3>
-      <el-button @click="apply(true)">清除条件并查看全部</el-button>
+      <h3>当前分类下没有匹配的教学班</h3>
+      <el-button @click="apply(true)">清除筛选条件</el-button>
     </div>
     <template v-else>
       <article v-for="e in items" :key="e.section.id" class="en-card">

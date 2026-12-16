@@ -125,6 +125,8 @@ interface EnrollmentMapper extends BaseMapper<EnrollmentEntity> {
     IPage<Section> searchSections(
             IPage<Section> page, @Param("student") long student, @Param("q") SearchFilter q);
 
+    List<Section> searchAllSections(@Param("student") long student, @Param("q") SearchFilter q);
+
     List<Section> official(@Param("student") long student, @Param("term") long term);
 
     Section visible(@Param("student") long student, @Param("section") long section);
