@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { ElAlert, ElButton, ElOption, ElSelect, ElTabPane, ElTabs, ElTag } from 'element-plus';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useStudentProgress, type RecordFilter } from '../progress/useStudentProgress';
+import CategoryTreeNode, { type CategoryTreeItem } from '../progress/CategoryTreeNode.vue';
 import {
   contributionStatusLabels,
   gradeText,
-  nodeStatusLabels,
-  offeringLabels,
   ResultHistory,
   type CategoryProgress,
   type Confirmed,
-  type CourseLine,
 } from '@cms/shared/progress';
 
 const {
@@ -31,21 +29,113 @@ const {
 } = useStudentProgress();
 
 const onlyIncomplete = ref(false);
+const collapsedIds = ref<Set<number>>(new Set());
 
-const visibleCategories = computed(() =>
-  onlyIncomplete.value
-    ? orderedCategories.value.filter(
-        (c) => c.status !== 'SATISFIED' && c.status !== 'ALTERNATIVE_NOT_NEEDED',
-      )
-    : orderedCategories.value,
+function isSatisfied(c: CategoryProgress) {
+  return c.status === 'SATISFIED' || c.status === 'ALTERNATIVE_NOT_NEEDED';
+}
+
+const fullTree = computed<CategoryTreeItem[]>(() => {
+  const list = orderedCategories.value;
+  const byParent = new Map<number | null, CategoryProgress[]>();
+  for (const c of list) {
+    const bucket = byParent.get(c.parentId) ?? [];
+    bucket.push(c);
+    byParent.set(c.parentId, bucket);
+  }
+  const build = (parentId: number | null): CategoryTreeItem[] =>
+    (byParent.get(parentId) ?? []).map((item) => {
+      const children = build(item.id);
+      const incompleteDescendants = children.reduce(
+        (sum, ch) => sum + (isSatisfied(ch.item) ? 0 : 1) + ch.incompleteDescendants,
+        0,
+      );
+      return { item, children, incompleteDescendants };
+    });
+  return build(null);
+});
+
+const visibleTree = computed<CategoryTreeItem[]>(() => {
+  if (!onlyIncomplete.value) return fullTree.value;
+  const prune = (nodes: CategoryTreeItem[]): CategoryTreeItem[] =>
+    nodes
+      .map((n) => {
+        const children = prune(n.children);
+        const keep = !isSatisfied(n.item) || children.length > 0;
+        if (!keep) return null;
+        return { ...n, children };
+      })
+      .filter((n): n is CategoryTreeItem => n !== null);
+  return prune(fullTree.value);
+});
+
+const allParentIds = computed(() => {
+  const ids: number[] = [];
+  const walk = (nodes: CategoryTreeItem[]) => {
+    for (const n of nodes) {
+      if (n.children.length) {
+        ids.push(n.item.id);
+        walk(n.children);
+      }
+    }
+  };
+  walk(fullTree.value);
+  return ids;
+});
+
+const satisfiedLeafIds = computed(() => {
+  const ids: number[] = [];
+  const walk = (nodes: CategoryTreeItem[]) => {
+    for (const n of nodes) {
+      if (!n.children.length && isSatisfied(n.item)) {
+        ids.push(n.item.id);
+      }
+      walk(n.children);
+    }
+  };
+  walk(fullTree.value);
+  return ids;
+});
+
+// 初次加载或切换方案时，默认折叠已达标叶子节点的展开内容，保留树干层级可见
+watch(
+  () => data.value?.version?.id,
+  () => {
+    collapsedIds.value = new Set(satisfiedLeafIds.value);
+  },
+  { immediate: true },
 );
 
-const satisfiedCount = computed(
-  () =>
-    orderedCategories.value.filter(
-      (c) => c.status === 'SATISFIED' || c.status === 'ALTERNATIVE_NOT_NEEDED',
-    ).length,
-);
+function toggleNode(id: number) {
+  const next = new Set(collapsedIds.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  collapsedIds.value = next;
+}
+
+function expandAll() {
+  collapsedIds.value = new Set();
+}
+
+function collapseAll() {
+  collapsedIds.value = new Set(orderedCategories.value.map((c) => c.id));
+}
+
+function collapseSatisfied() {
+  const ids = new Set<number>();
+  const walk = (nodes: CategoryTreeItem[]) => {
+    for (const n of nodes) {
+      if (isSatisfied(n.item) && n.incompleteDescendants === 0) {
+        ids.add(n.item.id);
+      }
+      walk(n.children);
+    }
+  };
+  walk(fullTree.value);
+  collapsedIds.value = ids;
+}
+
+const satisfiedCount = computed(() => orderedCategories.value.filter((c) => isSatisfied(c)).length);
 
 const totalPercent = computed(() => {
   const min = data.value?.version?.minCredits ?? 0;
@@ -61,29 +151,11 @@ const studyingPercent = computed(() => {
   return Math.min(100, Math.round(((completed + studying) / min) * 100));
 });
 
-function categoryPercent(c: CategoryProgress) {
-  if (c.status === 'SATISFIED' || c.status === 'ALTERNATIVE_NOT_NEEDED') return 100;
-  if (c.minCredits > 0) {
-    return Math.min(100, Math.round((c.counts.completedCredits / c.minCredits) * 100));
-  }
-  if (c.minCourses > 0) {
-    return Math.min(100, Math.round((c.counts.completedCourses / c.minCourses) * 100));
-  }
-  return 0;
-}
-
 function search(categoryId?: number, courseId?: number) {
   const query: Record<string, string> = { termId: String(termId.value) };
   if (categoryId) query.categoryId = String(categoryId);
   if (courseId) query.courseId = String(courseId);
   return { path: '/workspace', query };
-}
-function offeringDetail(line: CourseLine) {
-  if (line.offeringStatus === 'OFFERED_CURRENT_TERM')
-    return `本学期 ${line.currentSections ?? 0} 个班`;
-  if (line.offeringStatus === 'OFFERED_HISTORICALLY')
-    return `${line.offeringTermName || '历史学期'} 有班`;
-  return '暂无开课';
 }
 function matchSource(source: string) {
   return source === 'POOL'
@@ -93,26 +165,6 @@ function matchSource(source: string) {
       : source === 'MANUAL'
         ? '人工认定'
         : source;
-}
-function courseStatus(line: CourseLine) {
-  return (
-    {
-      PASSED: '已通过',
-      STUDYING: '本学期在修',
-      NOT_TAKEN: '未修',
-      CAP_REACHED: '超出上限',
-    }[line.status] || line.status
-  );
-}
-function hasOpenCredits(c: CategoryProgress) {
-  return (
-    c.status === 'IN_PROGRESS' &&
-    !c.actionableMissing.length &&
-    (c.counts.remainingCredits > 0 || c.counts.remainingCourses > 0)
-  );
-}
-function needsCredit(c: CategoryProgress) {
-  return c.counts.remainingCredits > 0 || c.counts.remainingCourses > 0;
 }
 function recordTag(status: Confirmed['contributionStatus']) {
   return status === 'COUNTED'
@@ -222,152 +274,41 @@ function setRecordFilter(value: RecordFilter) {
                   仅看未完成 ({{ orderedCategories.length - satisfiedCount }})
                 </button>
               </div>
-              <span class="muted cms-tabular">
-                已达标 {{ satisfiedCount }} / {{ orderedCategories.length }} 项
-              </span>
+              <div class="plan-fold-controls">
+                <span class="muted cms-tabular">
+                  已达标 {{ satisfiedCount }} / {{ orderedCategories.length }}
+                </span>
+                <template v-if="orderedCategories.length">
+                  <button type="button" class="fold-link" @click="expandAll">全部展开</button>
+                  <button type="button" class="fold-link" @click="collapseSatisfied">
+                    收起已达标
+                  </button>
+                  <button
+                    v-if="allParentIds.length || orderedCategories.length"
+                    type="button"
+                    class="fold-link"
+                    @click="collapseAll"
+                  >
+                    全部收起
+                  </button>
+                </template>
+              </div>
             </div>
 
             <p v-if="data.version?.notes" class="notes">{{ data.version.notes }}</p>
-            <p v-if="!visibleCategories.length" class="muted">当前筛选下没有类别要求。</p>
+            <p v-if="!visibleTree.length" class="muted">当前筛选下没有类别要求。</p>
 
-            <article
-              v-for="c in visibleCategories"
-              :key="c.id"
-              class="category-card"
-              :class="[c.requirementLevel.toLowerCase(), c.status.toLowerCase()]"
-              :style="{ marginLeft: Math.min(c.depth, 4) * 14 + 'px' }"
-            >
-              <header class="cat-head">
-                <div class="cat-title-wrap">
-                  <h3>
-                    {{ c.name }}
-                    <el-tag
-                      size="small"
-                      :type="c.status === 'SATISFIED' ? 'success' : 'warning'"
-                      effect="plain"
-                      >{{ nodeStatusLabels[c.status] }}</el-tag
-                    >
-                    <el-tag
-                      v-if="c.requirementLevel === 'ADVISORY'"
-                      size="small"
-                      type="warning"
-                      effect="plain"
-                      >参考目标</el-tag
-                    >
-                    <el-tag v-if="c.choiceMode === 'CHOOSE_K'" size="small" effect="plain">
-                      任选 {{ c.minSubgroups }} 项
-                    </el-tag>
-                  </h3>
-                  <span v-if="c.depth > 0" class="path">{{ c.path }}</span>
-                </div>
-
-                <div class="cat-right">
-                  <div class="cat-progress cms-tabular">
-                    <strong>{{ c.counts.completedCredits }}</strong> / {{ c.minCredits }} 学分
-                    <span class="muted">
-                      · {{ c.counts.completedCourses }}/{{ c.minCourses }} 门</span
-                    >
-                  </div>
-                  <div class="mini-bar" aria-hidden="true">
-                    <div
-                      class="mini-bar-fill"
-                      :class="{ done: c.status === 'SATISFIED' }"
-                      :style="{ width: categoryPercent(c) + '%' }"
-                    />
-                  </div>
-                </div>
-              </header>
-
-              <p v-if="c.status === 'ALTERNATIVE_NOT_NEEDED'" class="alternative-note">
-                已由「{{ c.satisfiedBy || '其他路径' }}」满足，无需补修。
-              </p>
-              <p v-if="c.notes" class="notes">{{ c.notes }}</p>
-
-              <div class="cat-actions">
-                <router-link
-                  v-if="c.requirementLevel === 'GRADUATION' && c.status === 'IN_PROGRESS'"
-                  :to="search(c.id)"
-                  >查找本类别教学班 →</router-link
-                >
-                <el-button size="small" link type="primary" @click="drill(c.id)"
-                  >确认记录</el-button
-                >
-                <span
-                  v-if="c.status === 'IN_PROGRESS' && needsCredit(c)"
-                  class="deficit cms-tabular"
-                  >尚缺 {{ c.counts.remainingCredits }} 学分 /
-                  {{ c.counts.remainingCourses }} 门</span
-                >
-              </div>
-
-              <section v-if="c.studyingRequired.length" class="study-box">
-                <h4>本学期已在修</h4>
-                <div v-for="line in c.studyingRequired" :key="line.courseId" class="gap-line">
-                  <strong>{{ line.name }}</strong>
-                  <span class="muted cms-mono">{{ line.code }}</span>
-                  <span class="muted"
-                    >{{ line.classCode || '—' }}班 · {{ line.source || '自选' }}</span
-                  >
-                  <router-link :to="{ path: '/timetable', query: { termId } }"
-                    >看课表 →</router-link
-                  >
-                </div>
-              </section>
-
-              <section v-if="c.actionableMissing.length" class="missing-box">
-                <h4>尚缺必选课</h4>
-                <div v-for="line in c.actionableMissing" :key="line.courseId" class="gap-line">
-                  <router-link :to="search(c.id, line.courseId)">
-                    {{ line.code }} {{ line.name }}
-                  </router-link>
-                  <el-tag
-                    size="small"
-                    :type="
-                      line.offeringStatus === 'OFFERED_CURRENT_TERM'
-                        ? 'success'
-                        : line.offeringStatus === 'OFFERED_HISTORICALLY'
-                          ? 'info'
-                          : 'warning'
-                    "
-                    >{{ offeringLabels[line.offeringStatus] }}</el-tag
-                  >
-                  <span class="hint">{{ offeringDetail(line) }}</span>
-                </div>
-              </section>
-
-              <p v-if="hasOpenCredits(c)" class="open-gap">
-                尚缺 {{ c.counts.remainingCredits }} 学分 /
-                {{ c.counts.remainingCourses }} 门，可点上方“查找本类别教学班”选修。
-              </p>
-
-              <details v-if="c.courses.length" class="course-list">
-                <summary>
-                  课程清单（{{ c.courses.length }} 门 · 课程池 {{ c.poolCredits }} 学分）
-                </summary>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>课程</th>
-                      <th>要求</th>
-                      <th>状态</th>
-                      <th>目录学分</th>
-                      <th>认定学分</th>
-                      <th>规则依据</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="line in c.courses" :key="line.courseId">
-                      <td>{{ line.code }} · {{ line.name }}</td>
-                      <td>{{ line.required ? '必选' : '可选' }}</td>
-                      <td>{{ courseStatus(line) }}</td>
-                      <td class="cms-tabular">{{ line.catalogCredits }}</td>
-                      <td class="cms-tabular">{{ line.recognizedCredits ?? '—' }}</td>
-                      <td>{{ line.ruleNote }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </details>
-            </article>
+            <div v-else class="tree-root-list">
+              <CategoryTreeNode
+                v-for="node in visibleTree"
+                :key="node.item.id"
+                :node="node"
+                :term-id="termId"
+                :collapsed-ids="collapsedIds"
+                @toggle="toggleNode"
+                @drill="drill"
+              />
+            </div>
           </el-tab-pane>
 
           <el-tab-pane name="current" :label="`本学期在修 (${data.studying.length})`">
@@ -597,9 +538,12 @@ function setRecordFilter(value: RecordFilter) {
   margin-bottom: 10px;
   font-size: 12.5px;
 }
-.plan-filter-pills {
+.plan-filter-pills,
+.plan-fold-controls {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
 }
 .pill-btn {
   padding: 4px 10px;
@@ -616,153 +560,28 @@ function setRecordFilter(value: RecordFilter) {
   color: var(--cms-primary);
   font-weight: 600;
 }
+.fold-link {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 12px;
+  color: var(--cms-primary);
+  cursor: pointer;
+}
+.fold-link:hover {
+  text-decoration: underline;
+}
 .muted,
-.hint,
-.path,
 .notes {
   color: var(--cms-text-secondary);
-}
-.category-card {
-  background: var(--cms-bg-surface);
-  border: 1px solid var(--cms-border-subtle);
-  border-radius: 6px;
-  padding: 10px 14px;
-  margin: 8px 0;
-}
-.category-card.satisfied {
-  background: #fafdfb;
-}
-.category-card.alternative_not_needed {
-  opacity: 0.65;
-}
-.category-card.advisory {
-  border-style: dashed;
-  background: #fffcf5;
-}
-.cat-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px 14px;
-  align-items: center;
-}
-.cat-title-wrap {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-}
-.cat-head h3 {
-  margin: 0;
-  font-size: 14px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.cat-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  white-space: nowrap;
-}
-.cat-progress {
-  font-size: 12.5px;
-}
-.mini-bar {
-  width: 72px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--cms-bg-subtle);
-  border: 1px solid var(--cms-border-subtle);
-  overflow: hidden;
-}
-.mini-bar-fill {
-  height: 100%;
-  background: #d97706;
-}
-.mini-bar-fill.done {
-  background: var(--cms-primary);
-}
-.path {
-  font-size: 11.5px;
 }
 .notes {
   white-space: pre-line;
   font-size: 12.5px;
-  margin: 4px 0 0;
+  margin: 0 0 10px;
 }
-.cat-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 6px;
-  font-size: 12.5px;
-}
-.deficit {
-  font-weight: 600;
-  color: var(--cms-warning);
-}
-.alternative-note {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--cms-text-muted);
-}
-.study-box,
-.missing-box {
-  margin: 8px 0 0;
-  padding: 6px 10px;
-  border-left: 3px solid var(--cms-primary);
-  background: var(--cms-bg-subtle);
-  border-radius: 3px;
-  font-size: 12.5px;
-}
-.missing-box {
-  border-left-color: var(--cms-warning);
-}
-.study-box h4,
-.missing-box h4 {
-  margin: 0 0 4px;
-  font-size: 12px;
-  color: var(--cms-text-secondary);
-}
-.gap-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  padding: 2px 0;
-}
-.open-gap {
-  margin: 6px 0 0;
-  font-size: 12.5px;
-  color: var(--cms-text-secondary);
-}
-.course-list {
-  margin-top: 6px;
-  font-size: 12.5px;
-}
-.course-list summary {
-  cursor: pointer;
-  color: var(--cms-primary);
-}
-.course-list table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 6px;
-  font-size: 12.5px;
-}
-.course-list th,
-.course-list td {
-  text-align: left;
-  padding: 5px 6px;
-  border-bottom: 1px solid var(--cms-border-subtle);
-  vertical-align: top;
-}
-.course-list th {
-  font-weight: 600;
-  background: var(--cms-bg-subtle);
+.tree-root-list {
+  display: grid;
 }
 .filters {
   display: flex;
