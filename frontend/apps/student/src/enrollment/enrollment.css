@@ -662,15 +662,105 @@
   );
 }
 .course-block {
+  position: relative;
   min-height: 0;
   overflow: auto;
   overflow-wrap: anywhere;
   background: var(--cms-block-official-bg);
   border-left: 3px solid var(--cms-block-official-border);
-  padding: 3px 4px;
+  padding: 3px 5px 18px;
   margin: 1px;
+  border-radius: 3px;
   line-height: 1.25;
   color: var(--cms-block-official-text);
+}
+.course-block.official.parity-odd {
+  background: #eff6ff;
+  border-left-color: #2563eb;
+  color: #1e40af;
+}
+.course-block.official.parity-even {
+  background: #f5f3ff;
+  border-left-color: #7c3aed;
+  color: #5b21b6;
+}
+.parity-badge {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1.35;
+  font-weight: 700;
+  pointer-events: none;
+}
+.parity-badge.all {
+  background: var(--cms-block-official-border);
+  color: #ffffff;
+}
+.parity-badge.odd {
+  background: #2563eb;
+  color: #ffffff;
+}
+.parity-badge.even {
+  background: #7c3aed;
+  color: #ffffff;
+}
+.en-parity-group {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--cms-bg-subtle);
+  border: 1px solid var(--cms-border-subtle);
+}
+.en-parity-btn {
+  border: 0;
+  background: transparent;
+  padding: 3px 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--cms-text-secondary);
+  cursor: pointer;
+}
+.en-parity-btn.active {
+  background: var(--cms-bg-surface);
+  color: var(--cms-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.en-grid-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--cms-text-muted);
+}
+.en-grid-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.leg-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.leg-dot.official {
+  background: var(--cms-block-official-border);
+}
+.leg-dot.odd {
+  background: #2563eb;
+}
+.leg-dot.even {
+  background: #7c3aed;
+}
+.leg-dot.candidate {
+  background: var(--cms-block-candidate-border);
 }
 .course-block strong,
 .course-block span,

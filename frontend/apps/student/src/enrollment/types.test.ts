@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scheduleOf, timeLabelOf, weeksLabel, type Entry } from './types';
+import { scheduleOf, timeLabelOf, weekParity, weeksLabel, type Entry } from './types';
 
 function makeEntry(timeKind: Entry['section']['timeKind'], meetings: Entry['meetings']): Entry {
   return {
@@ -45,6 +45,10 @@ describe('enrollment types helpers', () => {
     expect(weeksLabel([1, 3])).toBe('第 1、3 周');
     expect(weeksLabel([1, 2, 3, 4])).toBe('第 1–4 周');
     expect(weeksLabel([1, 2, 3, 5, 7, 8])).toBe('第 1–3、5、7–8 周');
+    expect(weekParity([1, 3, 5, 9])).toBe('ODD');
+    expect(weekParity([2, 4, 6, 8])).toBe('EVEN');
+    expect(weekParity([1, 2, 3, 4])).toBe('ALL');
+    expect(weekParity([1])).toBe('ALL');
   });
 
   it('formats timeLabelOf for single period and period ranges', () => {

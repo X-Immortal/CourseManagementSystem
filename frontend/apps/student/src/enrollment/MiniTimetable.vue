@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { buildScheduleDays, nonFixedEntries } from './schedule';
-import { type Entry } from './types';
+import { weeksLabel, type Entry, type WeekParity } from './types';
 
 const props = defineProps<{
   official: Entry[];
@@ -10,6 +10,12 @@ const props = defineProps<{
 }>();
 
 const dayLabels = ['一', '二', '三', '四', '五', '六', '日'];
+const parity = ref<WeekParity>('ALL');
+const parityOptions: { value: WeekParity; label: string }[] = [
+  { value: 'ALL', label: '全部' },
+  { value: 'ODD', label: '单周' },
+  { value: 'EVEN', label: '双周' },
+];
 
 const credits = computed(() => props.official.reduce((sum, e) => sum + e.section.credits, 0));
 
@@ -18,6 +24,7 @@ const allDays = computed(() =>
     official: props.official,
     candidate: props.hovered ?? null,
     week: 0,
+    parity: parity.value,
   }),
 );
 
@@ -41,14 +48,20 @@ const hoveredStatus = computed(() => {
   return { text: '无时间冲突', tone: 'ok' as const };
 });
 
-function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: number) {
+function isConflictBlock(
+  dayIndex: number,
+  firstPeriod: number,
+  lastPeriod: number,
+  weeks: number[],
+) {
   const day = allDays.value[dayIndex];
   if (!day) return false;
   return day.entries.some(
     (b) =>
       b.kind === 'official' &&
       b.meeting.firstPeriod <= lastPeriod &&
-      b.meeting.lastPeriod >= firstPeriod,
+      b.meeting.lastPeriod >= firstPeriod &&
+      b.meeting.weeks.some((w) => weeks.includes(w)),
   );
 }
 </script>
@@ -63,6 +76,24 @@ function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: numb
       <router-link class="mini-tt-link" :to="{ path: '/timetable', query: { termId } }">
         完整课表 →
       </router-link>
+    </div>
+
+    <div class="mini-tt-controls">
+      <div class="mini-parity-group" role="group" aria-label="单双周筛选">
+        <button
+          v-for="opt in parityOptions"
+          :key="opt.value"
+          type="button"
+          class="mini-parity-btn"
+          :class="{ active: parity === opt.value }"
+          @click="parity = opt.value"
+        >
+          {{ opt.label }}
+        </button>
+      </div>
+      <span v-if="nonFixedOfficial.length" class="mini-nonfixed">
+        另含 {{ nonFixedOfficial.length }} 门无固定时间
+      </span>
     </div>
 
     <div class="mini-tt-status" :class="hoveredStatus?.tone ?? 'idle'">
@@ -90,12 +121,18 @@ function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: numb
             class="mini-block"
             :class="[
               block.kind,
+              block.parity !== 'ALL' ? 'parity-' + block.parity.toLowerCase() : '',
               block.kind === 'candidate' &&
-              isConflictBlock(index, block.meeting.firstPeriod, block.meeting.lastPeriod)
+              isConflictBlock(
+                index,
+                block.meeting.firstPeriod,
+                block.meeting.lastPeriod,
+                block.meeting.weeks,
+              )
                 ? 'conflict'
                 : '',
             ]"
-            :title="`${block.name}（${block.subtitle} · ${block.meeting.room}）`"
+            :title="`${block.name}（${weeksLabel(block.meeting.weeks)} · ${block.meeting.room}）`"
             :style="{
               gridRow:
                 block.meeting.firstPeriod +
@@ -104,6 +141,9 @@ function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: numb
               gridColumn: block.lane + 1,
             }"
           >
+            <i class="mini-parity-tag" :class="block.parity.toLowerCase()">
+              {{ block.parity === 'ODD' ? '单' : block.parity === 'EVEN' ? '双' : '每' }}
+            </i>
             <span>{{ block.name }}</span>
           </div>
         </div>
@@ -111,12 +151,11 @@ function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: numb
     </div>
 
     <div class="mini-tt-foot">
-      <span class="mini-legend"><i class="dot official" />已选</span>
+      <span class="mini-legend"><i class="dot official" />每周</span>
+      <span class="mini-legend"><i class="dot odd" />单周</span>
+      <span class="mini-legend"><i class="dot even" />双周</span>
       <span class="mini-legend"><i class="dot candidate" />预览</span>
       <span class="mini-legend"><i class="dot conflict" />冲突</span>
-      <span v-if="nonFixedOfficial.length" class="mini-nonfixed">
-        另含 {{ nonFixedOfficial.length }} 门无固定时间
-      </span>
     </div>
   </aside>
 </template>
@@ -133,7 +172,7 @@ function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: numb
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 .mini-tt-title {
   display: flex;
@@ -155,6 +194,39 @@ function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: numb
 }
 .mini-tt-link:hover {
   text-decoration: underline;
+}
+.mini-tt-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.mini-parity-group {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--cms-bg-subtle);
+  border: 1px solid var(--cms-border-subtle);
+}
+.mini-parity-btn {
+  border: 0;
+  background: transparent;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  color: var(--cms-text-secondary);
+  cursor: pointer;
+}
+.mini-parity-btn.active {
+  background: var(--cms-bg-surface);
+  color: var(--cms-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.mini-nonfixed {
+  font-size: 11px;
+  color: var(--cms-text-muted);
 }
 .mini-tt-status {
   display: flex;
@@ -240,9 +312,10 @@ function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: numb
   );
 }
 .mini-block {
+  position: relative;
   min-height: 0;
   margin: 1px;
-  padding: 2px 3px;
+  padding: 2px 3px 11px;
   border-radius: 3px;
   overflow: hidden;
   line-height: 1.15;
@@ -252,11 +325,44 @@ function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: numb
   border-left: 2px solid var(--cms-block-official-border);
   color: var(--cms-block-official-text);
 }
+.mini-block.official.parity-odd {
+  background: #eff6ff;
+  border-left-color: #2563eb;
+  color: #1e40af;
+}
+.mini-block.official.parity-even {
+  background: #f5f3ff;
+  border-left-color: #7c3aed;
+  color: #5b21b6;
+}
 .mini-block span {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.mini-parity-tag {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  padding: 0 3px;
+  border-radius: 2px;
+  font-style: normal;
+  font-size: 8.5px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+.mini-parity-tag.all {
+  background: var(--cms-block-official-border);
+  color: #ffffff;
+}
+.mini-parity-tag.odd {
+  background: #2563eb;
+  color: #ffffff;
+}
+.mini-parity-tag.even {
+  background: #7c3aed;
+  color: #ffffff;
 }
 .mini-block.candidate {
   background: var(--cms-block-candidate-bg);
@@ -272,7 +378,7 @@ function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: numb
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 6px 10px;
   margin-top: 8px;
   font-size: 11px;
   color: var(--cms-text-muted);
@@ -291,13 +397,16 @@ function isConflictBlock(dayIndex: number, firstPeriod: number, lastPeriod: numb
 .dot.official {
   background: var(--cms-block-official-border);
 }
+.dot.odd {
+  background: #2563eb;
+}
+.dot.even {
+  background: #7c3aed;
+}
 .dot.candidate {
   background: var(--cms-block-candidate-border);
 }
 .dot.conflict {
   background: var(--cms-danger);
-}
-.mini-nonfixed {
-  margin-left: auto;
 }
 </style>
