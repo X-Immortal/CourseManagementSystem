@@ -16,9 +16,64 @@ import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 final class EnrollmentRecords {
     private EnrollmentRecords() {}
+
+    enum SectionTab {
+        MAJOR,
+        PUBLIC,
+        GENERAL_REQUIRED,
+        PE,
+        YUEDU,
+        CROSS_MAJOR;
+
+        static SectionTab parse(String value) {
+            if (value == null || value.isBlank()) return null;
+            try {
+                return SectionTab.valueOf(value.strip().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                return null;
+            }
+        }
+    }
+
+    enum SectionSubTab {
+        GENERAL_EDU,
+        SCIENCE_LIGHT,
+        PUBLIC_ELECTIVE,
+        MATH,
+        ENGLISH,
+        POLITICS_MILITARY,
+        COMPUTER;
+
+        static SectionSubTab parse(String value) {
+            if (value == null || value.isBlank()) return null;
+            try {
+                return SectionSubTab.valueOf(value.strip().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                return null;
+            }
+        }
+    }
+
+    enum SortMode {
+        RECOMMENDED,
+        CODE,
+        SEATS,
+        CREDITS;
+
+        static SortMode parse(String value) {
+            if (value == null || value.isBlank()) return RECOMMENDED;
+            try {
+                return SortMode.valueOf(value.strip().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                return RECOMMENDED;
+            }
+        }
+    }
 
     record Search(
             @Positive long termId,
@@ -39,13 +94,28 @@ final class EnrollmentRecords {
             Boolean hideFull,
             Boolean hideConflict,
             @Min(1) Integer page,
-            @Min(1) @Max(100) Integer size) {
+            @Min(1) @Max(100) Integer size,
+            String tab,
+            String subTab,
+            String sort) {
         int pageNumber() {
             return page == null ? 1 : page;
         }
 
         int pageSize() {
             return size == null ? 10 : size;
+        }
+
+        SectionTab parsedTab() {
+            return SectionTab.parse(tab);
+        }
+
+        SectionSubTab parsedSubTab() {
+            return SectionSubTab.parse(subTab);
+        }
+
+        SortMode parsedSort() {
+            return SortMode.parse(sort);
         }
 
         @Parameter(hidden = true)
@@ -147,7 +217,13 @@ final class EnrollmentRecords {
     record FilterOptions(
             List<String> campuses, List<String> departments, List<String> categories) {}
 
-    record Page(List<Entry> items, long total) {}
+    record Page(
+            List<Entry> items,
+            long total,
+            Map<String, Integer> tabCounts,
+            Map<String, Integer> subTabCounts,
+            String resolvedTab,
+            String resolvedSubTab) {}
 
     record Student(String major, Integer entryYear) {}
 
@@ -186,7 +262,18 @@ final class EnrollmentRecords {
             String categoryPath,
             String reason) {}
 
+    record GapShortcut(
+            String tab,
+            String subTab,
+            Long categoryId,
+            String label,
+            String detail,
+            int availableCount,
+            int missingRequiredCount,
+            BigDecimal remainingCredits) {}
+
     record RecommendationResponse(
+            List<GapShortcut> gapShortcuts,
             List<RecommendationItem> items,
             List<UnavailableGap> unavailableGaps) {}
 }

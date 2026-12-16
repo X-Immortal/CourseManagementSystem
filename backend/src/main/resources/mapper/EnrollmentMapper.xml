@@ -101,6 +101,13 @@
         ORDER BY c.code,s.class_code,s.id
     </select>
 
+    <select id="searchAllSections" resultType="edu.course.enrollment.EnrollmentRecords$Section">
+        SELECT <include refid="sectionFields"/>
+        <include refid="sectionJoins"/>
+        <include refid="searchWhere"/>
+        ORDER BY c.code,s.class_code,s.id
+    </select>
+
     <select id="official" resultType="edu.course.enrollment.EnrollmentRecords$Section">
         SELECT <include refid="sectionFields"/>
         <include refid="sectionJoins"/>

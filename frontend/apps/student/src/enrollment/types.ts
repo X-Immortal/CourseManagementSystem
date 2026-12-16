@@ -1,3 +1,39 @@
+export type SectionTab = 'MAJOR' | 'PUBLIC' | 'GENERAL_REQUIRED' | 'PE' | 'YUEDU' | 'CROSS_MAJOR';
+export type PublicSubTab = 'GENERAL_EDU' | 'SCIENCE_LIGHT' | 'PUBLIC_ELECTIVE';
+export type GeneralRequiredSubTab = 'MATH' | 'ENGLISH' | 'POLITICS_MILITARY' | 'COMPUTER';
+export type SectionSubTab = PublicSubTab | GeneralRequiredSubTab | '';
+export type SortMode = 'RECOMMENDED' | 'CODE' | 'SEATS' | 'CREDITS';
+
+export const PRIMARY_TABS: { key: SectionTab; label: string }[] = [
+  { key: 'MAJOR', label: '专业' },
+  { key: 'PUBLIC', label: '公共' },
+  { key: 'GENERAL_REQUIRED', label: '通修' },
+  { key: 'PE', label: '体育' },
+  { key: 'YUEDU', label: '悦读' },
+  { key: 'CROSS_MAJOR', label: '跨专业' },
+];
+
+export const SUB_TABS: Partial<Record<SectionTab, { key: SectionSubTab; label: string }[]>> = {
+  PUBLIC: [
+    { key: 'GENERAL_EDU', label: '导学/研讨/通识' },
+    { key: 'SCIENCE_LIGHT', label: '科学之光' },
+    { key: 'PUBLIC_ELECTIVE', label: '公选课' },
+  ],
+  GENERAL_REQUIRED: [
+    { key: 'MATH', label: '大学数学' },
+    { key: 'ENGLISH', label: '大学英语' },
+    { key: 'POLITICS_MILITARY', label: '思政军事类' },
+    { key: 'COMPUTER', label: '计算机' },
+  ],
+};
+
+export const SORT_OPTIONS: { value: SortMode; label: string }[] = [
+  { value: 'RECOMMENDED', label: '综合推荐' },
+  { value: 'CODE', label: '按课程号' },
+  { value: 'SEATS', label: '按剩余名额' },
+  { value: 'CREDITS', label: '按学分' },
+];
+
 export type Source = 'SELF' | 'ASSIGNED' | 'REQUIRED';
 export type TimeKind = 'FIXED' | 'FLEXIBLE' | 'UNSCHEDULED';
 export interface Section {
@@ -51,7 +87,8 @@ export type ReasonKind =
   | 'CONFLICT'
   | 'ASSIGNED'
   | 'REQUIRED'
-  | 'UNKNOWN_TIME';
+  | 'UNKNOWN_TIME'
+  | 'PRIOR_PASSED';
 export const reasonLabel: Record<ReasonKind, string> = {
   NOT_OPEN: '班级状态',
   WINDOW_NOT_STARTED: '学期窗口',
@@ -66,6 +103,7 @@ export const reasonLabel: Record<ReasonKind, string> = {
   ASSIGNED: '指选',
   REQUIRED: '必选',
   UNKNOWN_TIME: '时间待核对',
+  PRIOR_PASSED: '既往已通过',
 };
 export interface Reason {
   kind: ReasonKind;
@@ -149,6 +187,16 @@ export interface RecommendationItem {
   reason: string;
   matchedGapPaths: string[];
 }
+export interface GapShortcut {
+  tab: SectionTab;
+  subTab: SectionSubTab | null;
+  categoryId: number | null;
+  label: string;
+  detail: string;
+  availableCount: number;
+  missingRequiredCount: number;
+  remainingCredits: number;
+}
 export interface UnavailableGap {
   courseId: number;
   code: string;
@@ -157,10 +205,22 @@ export interface UnavailableGap {
   reason: string;
 }
 export interface RecommendationResponse {
+  gapShortcuts: GapShortcut[];
   items: RecommendationItem[];
   unavailableGaps: UnavailableGap[];
 }
+export interface SearchPage {
+  items: Entry[];
+  total: number;
+  tabCounts: Record<string, number>;
+  subTabCounts: Record<string, number>;
+  resolvedTab: SectionTab | null;
+  resolvedSubTab: SectionSubTab | null;
+}
 export interface Search {
+  tab: SectionTab;
+  subTab: SectionSubTab;
+  sort: SortMode;
   keyword: string;
   code: string;
   name: string;
