@@ -259,6 +259,13 @@ export const actionLabel: Record<EventRow['action'], string> = {
   ADMIN_CANCEL_SECTION_DROP: '停开撤销',
 };
 export const days = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+export type WeekParity = 'ALL' | 'ODD' | 'EVEN';
+export function weekParity(weeks: number[]): WeekParity {
+  if (weeks.length < 2) return 'ALL';
+  if (weeks.every((w) => w % 2 === 1)) return 'ODD';
+  if (weeks.every((w) => w % 2 === 0)) return 'EVEN';
+  return 'ALL';
+}
 export function weeksLabel(weeks: number[]) {
   const first = weeks[0];
   if (first === undefined) return '无上课周';

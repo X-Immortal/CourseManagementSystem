@@ -1,10 +1,19 @@
-import { days, sourceLabel, type Entry, type Meeting, type Notice } from './types';
+import {
+  days,
+  sourceLabel,
+  weekParity,
+  type Entry,
+  type Meeting,
+  type Notice,
+  type WeekParity,
+} from './types';
 
 export interface ScheduleBlock {
   id: string;
   name: string;
   subtitle: string;
   kind: 'official' | 'candidate' | 'previous';
+  parity: WeekParity;
   meeting: Meeting;
   lane: number;
 }
@@ -18,9 +27,10 @@ export function buildScheduleDays(options: {
   official: Entry[];
   candidate?: Entry | null;
   week: number;
+  parity?: WeekParity;
   notices?: Notice[];
 }): DaySchedule[] {
-  const { official, candidate, week, notices } = options;
+  const { official, candidate, week, parity = 'ALL', notices } = options;
   const result: ScheduleBlock[] = [];
 
   function add(entry: Entry, kind: 'official' | 'candidate') {
@@ -29,6 +39,7 @@ export function buildScheduleDays(options: {
         id: `${kind}-${entry.section.id}-${index}`,
         name: entry.section.name,
         kind,
+        parity: weekParity(meeting.weeks),
         meeting,
         lane: 0,
         subtitle: kind === 'candidate' ? '候选预览' : sourceLabel[entry.section.source!],
@@ -61,6 +72,7 @@ export function buildScheduleDays(options: {
           name: notice.name,
           subtitle: notice.kind === 'CANCEL' ? '本周停课' : '原上课安排',
           kind: 'previous',
+          parity: weekParity(notice.weeks),
           lane: 0,
           meeting: { ...notice, changeId: notice.id },
         });
@@ -68,9 +80,18 @@ export function buildScheduleDays(options: {
     }
   }
 
+  function matchesParity(weeks: number[]) {
+    if (parity === 'ALL') return true;
+    return parity === 'ODD' ? weeks.some((w) => w % 2 === 1) : weeks.some((w) => w % 2 === 0);
+  }
+
   return days.map((_, i) => {
     const entries = result
-      .filter((b) => b.meeting.weekday === i + 1 && (!week || b.meeting.weeks.includes(week)))
+      .filter(
+        (b) =>
+          b.meeting.weekday === i + 1 &&
+          (week ? b.meeting.weeks.includes(week) : matchesParity(b.meeting.weeks)),
+      )
       .sort(
         (a, b) =>
           a.meeting.firstPeriod - b.meeting.firstPeriod ||

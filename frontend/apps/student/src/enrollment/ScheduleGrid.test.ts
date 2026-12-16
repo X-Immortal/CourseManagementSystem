@@ -131,4 +131,54 @@ describe('ScheduleGrid', () => {
     expect(wrapper.text()).toContain('第 1–4 周');
     expect(wrapper.text()).not.toContain('本周停课');
   });
+
+  it('displays odd/even badges and filters by odd/even weeks', async () => {
+    const oddEvenOfficial: Entry[] = [
+      {
+        section: section({ id: 10, name: '单周实验课', source: 'SELF' }),
+        meetings: [
+          {
+            meetingId: 1001,
+            weekday: 2,
+            firstPeriod: 3,
+            lastPeriod: 4,
+            weeks: [1, 3, 5, 7],
+            room: '实验楼A',
+            changeId: null,
+          },
+        ],
+        check: { addBlocks: [], dropBlocks: [], warnings: [], schedule: [] },
+      },
+      {
+        section: section({ id: 11, name: '双周讨论课', source: 'SELF' }),
+        meetings: [
+          {
+            meetingId: 1002,
+            weekday: 2,
+            firstPeriod: 3,
+            lastPeriod: 4,
+            weeks: [2, 4, 6, 8],
+            room: '讨论室B',
+            changeId: null,
+          },
+        ],
+        check: { addBlocks: [], dropBlocks: [], warnings: [], schedule: [] },
+      },
+    ];
+    const wrapper = mount(ScheduleGrid, {
+      props: { official: oddEvenOfficial, weekCount: 8, termId: 2 },
+    });
+
+    expect(wrapper.find('.parity-badge.odd').text()).toBe('单周');
+    expect(wrapper.find('.parity-badge.even').text()).toBe('双周');
+
+    const buttons = wrapper.findAll('.en-parity-btn');
+    await buttons[1]!.trigger('click'); // 单周
+    expect(wrapper.text()).toContain('单周实验课');
+    expect(wrapper.text()).not.toContain('双周讨论课');
+
+    await buttons[2]!.trigger('click'); // 双周
+    expect(wrapper.text()).toContain('双周讨论课');
+    expect(wrapper.text()).not.toContain('单周实验课');
+  });
 });
