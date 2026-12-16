@@ -34,6 +34,54 @@ public class ProgressService {
         return evaluate(student, term).overview();
     }
 
+    /**
+     * Single-pass progress overview + course attributions for enrollment search/recommendations,
+     * avoiding redundant full-table course and plan loads per page turn.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public SearchContext searchContext(long student, long term, Collection<Long> courseIds) {
+        var eval = evaluate(student, term);
+        Map<Long, List<Attribution>> attrs = Map.of();
+        if (eval.plan() != null && courseIds != null && !courseIds.isEmpty()) {
+            var index = eval.index();
+            var courses = eval.allCourses();
+            Map<Long, List<Attribution>> out = new HashMap<>(courseIds.size());
+            for (long courseId : courseIds) {
+                var course = courses.get(courseId);
+                if (course == null) continue;
+                var hits =
+                        structuralHits(
+                                index,
+                                course.id(),
+                                course.credits(),
+                                course.department(),
+                                course.category(),
+                                null,
+                                null,
+                                null,
+                                0);
+                if (!hits.isEmpty()) {
+                    out.put(
+                            courseId,
+                            hits.stream()
+                                    .map(
+                                            h ->
+                                                    new Attribution(
+                                                            h.categoryId,
+                                                            h.categoryPath,
+                                                            h.source,
+                                                            h.recognizedCredits,
+                                                            h.countsTowardTotal,
+                                                            h.ruleNote,
+                                                            course.credits()))
+                                    .toList());
+                }
+            }
+            attrs = out;
+        }
+        return new SearchContext(eval.overview(), attrs);
+    }
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<GapCategory> gaps(long student, long term) {
         var eval = evaluate(student, term);

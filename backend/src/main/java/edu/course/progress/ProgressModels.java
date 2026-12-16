@@ -140,4 +140,8 @@ public final class ProgressModels {
             List<Studying> studying,
             int pendingRecognition,
             int pendingConfirmation) {}
+
+    public record SearchContext(
+            Overview overview,
+            java.util.Map<Long, List<edu.course.program.ProgramModels.Attribution>> attributions) {}
 }
