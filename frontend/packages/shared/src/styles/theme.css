@@ -1,12 +1,12 @@
 :root {
-  --cms-bg-canvas: #f4f6f9;
+  --cms-bg-canvas: #f5f7f9;
   --cms-bg-surface: #ffffff;
   --cms-bg-subtle: #f8fafc;
-  --cms-border-color: #d7e0ea;
-  --cms-border-subtle: #e1e8e8;
+  --cms-border-color: #dce3ec;
+  --cms-border-subtle: #e8eef4;
   --cms-border-strong: #b6c4d4;
   --cms-text-primary: #0f172a;
-  --cms-text-ink: #243f49;
+  --cms-text-ink: #1e3540;
   --cms-text-secondary: #475569;
   --cms-text-muted: #64748b;
   --cms-primary: #096960;
@@ -15,10 +15,12 @@
   --cms-focus-ring: #096960;
 
   /* Masthead & Portal Navigation */
-  --cms-masthead-bg: #17384b;
-  --cms-masthead-accent: #57aaa0;
-  --cms-masthead-border: #7fa6ac;
-  --cms-masthead-muted: #b9d1d6;
+  --cms-masthead-bg: #153142;
+  --cms-masthead-accent: #4aa89c;
+  --cms-masthead-border: rgba(255, 255, 255, 0.16);
+  --cms-masthead-surface: rgba(255, 255, 255, 0.08);
+  --cms-masthead-surface-hover: rgba(255, 255, 255, 0.14);
+  --cms-masthead-muted: #b6ced4;
   --cms-heading-color: #18354b;
   --cms-nav-text: #40596a;
   --cms-nav-border: #b9c9ce;

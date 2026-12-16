@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElButton, ElTag } from 'element-plus';
+import { ElButton, ElPopover, ElTag } from 'element-plus';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { apiErrorMessage } from '../http/client';
@@ -15,6 +15,7 @@ const status = ref<SyncStatusView | null>(null);
 const busy = ref(false);
 const message = ref('');
 const errorText = ref('');
+const open = ref(false);
 let pollTimer: number | null = null;
 
 const isSnapshot = computed(() => status.value?.dataMode === 'SCHOOL_SNAPSHOT');
@@ -28,14 +29,9 @@ const syncedStamp = computed(() => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 });
 
-const sourceSummary = computed(() => {
-  const list = status.value?.sources ?? [];
-  if (!list.length) return '';
-  return list
-    .filter((s) => s.status === 'ok' || s.status === 'partial')
-    .map((s) => `${s.label} ${s.count}`)
-    .join(' · ');
-});
+const okSources = computed(() =>
+  (status.value?.sources ?? []).filter((s) => s.status === 'ok' || s.status === 'partial'),
+);
 
 function stopPoll() {
   if (pollTimer !== null) {
@@ -150,10 +146,12 @@ onMounted(async () => {
   const syncError = route.query.syncError;
   if (syncError === 'auth_expired') {
     errorText.value = '南大认证会话已过期，请重新点击导入';
+    open.value = true;
     await clearQueryParam('syncError');
   }
   const runIdParam = Number(route.query.syncRunId);
   if (Number.isInteger(runIdParam) && runIdParam > 0) {
+    open.value = true;
     void pollRun(runIdParam);
   }
 });
@@ -162,65 +160,141 @@ onUnmounted(stopPoll);
 </script>
 
 <template>
-  <div class="sync-bar" aria-label="南大教务数据同步">
-    <div class="sync-left">
-      <el-tag :type="isSnapshot ? 'success' : 'info'" size="small" effect="plain">
-        {{ isSnapshot ? '校方快照' : '本地基线' }}
-      </el-tag>
-      <span v-if="isSnapshot && syncedStamp" class="sync-meta">
-        截至 {{ syncedStamp }}<template v-if="sourceSummary"> · {{ sourceSummary }}</template>
-      </span>
-      <span v-else class="sync-meta">未导入南大教务数据时使用本地基线</span>
+  <el-popover v-model:visible="open" placement="bottom-end" :width="320" trigger="click">
+    <template #reference>
+      <button
+        type="button"
+        class="sync-pill"
+        :class="{ active: isSnapshot, busy, error: !!errorText }"
+        aria-label="南大教务数据同步"
+      >
+        <span class="sync-dot" aria-hidden="true" />
+        <span>{{ busy ? '同步中…' : isSnapshot ? '校方快照' : '本地基线' }}</span>
+      </button>
+    </template>
+    <div class="sync-pop">
+      <div class="sync-pop-head">
+        <strong>教务数据源</strong>
+        <el-tag :type="isSnapshot ? 'success' : 'info'" size="small" effect="plain">
+          {{ isSnapshot ? '校方快照' : '本地基线' }}
+        </el-tag>
+      </div>
+      <p v-if="isSnapshot && syncedStamp" class="sync-pop-time">最近同步：{{ syncedStamp }}</p>
+      <p v-else class="sync-pop-time">当前使用本地演示基线，可导入南大真实教务数据。</p>
+      <div v-if="isSnapshot && okSources.length" class="sync-pop-grid">
+        <div v-for="s in okSources" :key="s.label" class="sync-stat">
+          <span>{{ s.label }}</span>
+          <strong class="cms-tabular">{{ s.count }}</strong>
+        </div>
+      </div>
+      <p v-if="message" class="sync-msg" role="status">{{ message }}</p>
+      <p v-if="errorText" class="sync-err" role="alert">{{ errorText }}</p>
+      <div class="sync-pop-actions">
+        <el-button size="small" type="primary" :loading="busy" @click="startImport">
+          {{ isSnapshot ? '重新同步南大真实数据' : '导入南大真实数据' }}
+        </el-button>
+        <el-button v-if="isSnapshot" size="small" link :disabled="busy" @click="clearSnapshot">
+          清除快照
+        </el-button>
+      </div>
     </div>
-    <div class="sync-actions">
-      <el-button size="small" type="primary" plain :loading="busy" @click="startImport">
-        {{ isSnapshot ? '重新同步南大真实数据' : '导入南大真实数据' }}
-      </el-button>
-      <el-button v-if="isSnapshot" size="small" link :disabled="busy" @click="clearSnapshot">
-        清除快照
-      </el-button>
-    </div>
-    <p v-if="message" class="sync-msg" role="status">{{ message }}</p>
-    <p v-if="errorText" class="sync-err" role="alert">{{ errorText }}</p>
-  </div>
+  </el-popover>
 </template>
 
 <style scoped>
-.sync-bar {
-  display: flex;
-  flex-wrap: wrap;
+.sync-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 14px;
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  border: 1px solid var(--cms-border-subtle, #e2e8f0);
-  border-radius: 8px;
-  background: var(--cms-bg-subtle, #f8fafc);
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--cms-masthead-border);
+  background: var(--cms-masthead-surface);
+  color: #e6f2f5;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.sync-pill:hover {
+  background: var(--cms-masthead-surface-hover);
+}
+.sync-pill.error {
+  border-color: rgba(248, 113, 113, 0.7);
+}
+.sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+  flex-shrink: 0;
+}
+.sync-pill.active .sync-dot {
+  background: #34d399;
+}
+.sync-pill.busy .sync-dot {
+  background: #fbbf24;
+}
+.sync-pill.error .sync-dot {
+  background: #f87171;
+}
+.sync-pop {
+  display: grid;
+  gap: 10px;
   font-size: 13px;
 }
-.sync-left {
+.sync-pop-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
 }
-.sync-meta {
-  color: var(--cms-text-secondary, #475569);
+.sync-pop-time {
+  margin: 0;
+  font-size: 12px;
+  color: var(--cms-text-secondary);
 }
-.sync-actions {
+.sync-pop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.sync-stat {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--cms-bg-subtle);
+  border: 1px solid var(--cms-border-subtle);
+  font-size: 12px;
+  color: var(--cms-text-secondary);
+}
+.sync-stat strong {
+  color: var(--cms-text-primary);
+  font-size: 13px;
+}
+.sync-pop-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--cms-border-subtle);
 }
 .sync-msg {
-  width: 100%;
   margin: 0;
-  color: #15803d;
+  font-size: 12px;
+  color: var(--cms-success);
 }
 .sync-err {
-  width: 100%;
   margin: 0;
-  color: #b91c1c;
+  font-size: 12px;
+  color: var(--cms-danger);
 }
 </style>
