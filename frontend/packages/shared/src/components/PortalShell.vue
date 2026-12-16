@@ -45,70 +45,70 @@ async function logout() {
   <a class="skip" href="#portal-content">跳至工作区</a>
   <header class="masthead">
     <div class="masthead-inner">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">课</span>
-        <div>
-          <strong>课程与选课管理系统</strong><small>{{ portal.shortLabel }}</small>
+      <div class="masthead-left">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">课</span>
+          <strong>选课系统</strong>
+          <span class="brand-role">{{ portal.shortLabel }}</span>
         </div>
+        <nav class="sections" :aria-label="portal.shortLabel + '导航'">
+          <router-link
+            v-for="item in navItems"
+            :key="item.name"
+            :to="{ path: item.path, query: termId ? { termId } : {} }"
+            :aria-current="route.name === item.name ? 'page' : undefined"
+            >{{ item.title }}</router-link
+          >
+        </nav>
       </div>
-      <div class="account">
-        <span>{{ identity }}</span><el-button link class="masthead-logout" @click="logout"
-          >退出登录</el-button
+      <div class="masthead-right">
+        <router-link
+          v-if="context && portal.key === 'student' && context.changes"
+          class="masthead-badge"
+          :to="{ path: '/timetable', query: { termId } }"
+          >变更 {{ context.changes }}</router-link
         >
-      </div>
-    </div>
-  </header>
-  <div class="portal-frame">
-    <div class="term-bar">
-      <div class="term-selector">
-        <span>当前学期</span>
+        <template v-if="context && portal.key !== 'student'">
+          <router-link
+            v-if="context.changes"
+            class="masthead-badge"
+            :to="{ path: portal.key === 'admin' ? '/reviews' : '/changes', query: { termId } }"
+            >待审变更 {{ context.changes }}</router-link
+          >
+          <router-link
+            v-if="context.results"
+            class="masthead-badge"
+            :to="{ path: '/results', query: { termId } }"
+            >{{ portal.key === 'admin' ? '待复核' : '待录成绩' }} {{ context.results }}</router-link
+          >
+        </template>
         <el-select
           aria-label="当前学期"
           class="term-select"
+          size="small"
           :model-value="termId ?? undefined"
           :disabled="!terms.length"
-          :placeholder="loadingTerms ? '正在读取' : '暂无学期'"
+          :placeholder="loadingTerms ? '读取学期…' : '暂无学期'"
           @change="handleTermChange"
         >
           <el-option v-for="t in terms" :key="t.id" :label="t.name" :value="t.id" />
         </el-select>
+        <SchoolSyncBar v-if="portal.key === 'student'" />
+        <div class="account">
+          <span class="account-name">{{ identity }}</span>
+          <el-button link class="masthead-logout" @click="logout">退出</el-button>
+        </div>
       </div>
-      <span v-if="context && portal.key === 'student'">{{
-        context.program || '未配置培养方案'
-      }}</span>
-      <router-link
-        v-if="context && portal.key === 'student' && context.changes"
-        :to="{ path: '/timetable', query: { termId } }"
-        >未读教学变更 {{ context.changes }}</router-link
-      >
-      <template v-if="context && portal.key !== 'student'">
-        <router-link
-          :to="{ path: portal.key === 'admin' ? '/reviews' : '/changes', query: { termId } }"
-          >待审变更 {{ context.changes }}</router-link
-        >
-        <router-link :to="{ path: '/results', query: { termId } }"
-          >{{ portal.key === 'admin' ? '待复核成绩' : '待录入或重提成绩' }}
-          {{ context.results }}</router-link
-        >
-      </template>
-      <el-button v-if="contextError" link @click="refreshContext">
-        {{ contextError }} · 重新读取
-      </el-button>
     </div>
-    <nav class="sections" :aria-label="portal.shortLabel + '导航'">
-      <router-link
-        v-for="item in navItems"
-        :key="item.name"
-        :to="{ path: item.path, query: termId ? { termId } : {} }"
-        :aria-current="route.name === item.name ? 'page' : undefined"
-        >{{ item.title }}</router-link
-      >
-    </nav>
-    <p v-if="logoutError" role="alert">{{ logoutError }}</p>
-    <p v-if="termsError" role="alert">
+  </header>
+  <div class="portal-frame">
+    <p v-if="logoutError" class="shell-alert" role="alert">{{ logoutError }}</p>
+    <p v-if="termsError" class="shell-alert" role="alert">
       {{ termsError }} <el-button link @click="reloadTerms">重新读取学期</el-button>
     </p>
-    <SchoolSyncBar v-if="portal.key === 'student'" />
+    <p v-if="contextError" class="shell-alert" role="alert">
+      {{ contextError }} <el-button link @click="refreshContext">重新读取</el-button>
+    </p>
     <main id="portal-content" tabindex="-1"><router-view /></main>
   </div>
 </template>
@@ -118,124 +118,193 @@ async function logout() {
   position: absolute;
   left: 12px;
   top: -100px;
-  z-index: 10;
+  z-index: 30;
   background: var(--cms-bg-surface);
-  padding: 10px;
+  padding: 8px 12px;
+  border-radius: 4px;
 }
 .skip:focus {
-  top: 10px;
+  top: 8px;
 }
 .masthead {
-  color: var(--cms-bg-surface);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  color: #f1f5f9;
   background: var(--cms-masthead-bg);
-  border-bottom: 3px solid var(--cms-masthead-accent);
+  border-bottom: 2px solid var(--cms-masthead-accent);
 }
 .masthead-inner,
 .portal-frame {
-  max-width: 1500px;
-  margin: auto;
-  padding-inline: clamp(16px, 4vw, 64px);
+  max-width: 1480px;
+  margin: 0 auto;
+  padding-inline: clamp(12px, 2.2vw, 28px);
 }
-.masthead-inner,
+.masthead-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  gap: 12px;
+}
+.masthead-left,
+.masthead-right,
 .brand,
 .account,
-.term-bar,
 .sections {
   display: flex;
   align-items: center;
 }
-.masthead-inner {
-  justify-content: space-between;
-  min-height: 70px;
-  gap: 12px;
+.masthead-left {
+  gap: 20px;
+  min-width: 0;
 }
-.brand,
-.account {
-  gap: 14px;
+.masthead-right {
+  gap: 10px;
+  flex-shrink: 0;
+}
+.brand {
+  gap: 8px;
+  flex-shrink: 0;
 }
 .brand-mark {
   display: grid;
   place-items: center;
-  border: 1px solid var(--cms-masthead-border);
+  width: 28px;
+  height: 28px;
   border-radius: 6px;
-  font: 600 22px serif;
-  width: 38px;
-  height: 38px;
+  border: 1px solid var(--cms-masthead-border);
+  background: var(--cms-masthead-surface);
+  font: 600 15px serif;
+  color: #ffffff;
 }
 .brand strong {
-  display: block;
-  font-size: 17px;
-  letter-spacing: 0.04em;
+  font-size: 15px;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+  white-space: nowrap;
 }
-.brand small {
+.brand-role {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--cms-masthead-surface);
   color: var(--cms-masthead-muted);
+  white-space: nowrap;
 }
-.masthead-logout,
-.term-bar :deep(.el-button) {
-  color: inherit;
-  text-decoration: underline;
-  font: inherit;
+.sections {
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sections::-webkit-scrollbar {
+  display: none;
+}
+.sections a {
+  position: relative;
+  color: var(--cms-masthead-muted);
+  text-decoration: none;
+  padding: 6px 11px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+.sections a:hover {
+  color: #ffffff;
+  background: var(--cms-masthead-surface);
+}
+.sections a.router-link-active {
+  color: #ffffff;
+  font-weight: 600;
+  background: rgba(74, 168, 156, 0.24);
+}
+.masthead-badge {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde68a;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.masthead-badge:hover {
+  background: rgba(251, 191, 36, 0.3);
+}
+.term-select {
+  width: 174px;
+}
+.term-select :deep(.el-select__wrapper) {
+  background: var(--cms-masthead-surface);
+  box-shadow: 0 0 0 1px var(--cms-masthead-border) inset;
+  color: #f1f5f9;
+  min-height: 30px;
+}
+.term-select :deep(.el-select__wrapper:hover) {
+  background: var(--cms-masthead-surface-hover);
+}
+.term-select :deep(.el-select__selected-item),
+.term-select :deep(.el-select__placeholder),
+.term-select :deep(.el-select__caret) {
+  color: #e6f2f5;
+  font-size: 12.5px;
+}
+.account {
+  gap: 10px;
+  padding-left: 8px;
+  border-left: 1px solid var(--cms-masthead-border);
+  font-size: 13px;
+}
+.account-name {
+  color: #e2eef2;
+  white-space: nowrap;
+}
+.masthead-logout {
+  color: var(--cms-masthead-muted);
+  font-size: 12.5px;
   padding: 0;
 }
 .masthead-logout:hover,
 .masthead-logout:focus-visible {
-  color: var(--cms-masthead-muted);
+  color: #ffffff;
 }
-.term-bar {
-  flex-wrap: wrap;
-  gap: 12px 22px;
-  color: var(--cms-nav-text);
-  padding: 18px 0 12px;
-}
-.term-selector {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.term-select {
-  width: 200px;
-  max-width: 100%;
-}
-.term-bar a {
-  color: var(--cms-link-color);
-}
-.sections {
-  gap: clamp(14px, 3vw, 44px);
-  border-bottom: 1px solid var(--cms-nav-border);
-  overflow: auto;
-}
-.sections a {
-  color: var(--cms-nav-text);
-  text-decoration: none;
-  padding: 9px 0 11px;
-  white-space: nowrap;
-  border-bottom: 3px solid transparent;
-  font-weight: 600;
-}
-.sections a.router-link-active {
-  color: var(--cms-nav-active);
-  border-bottom-color: var(--cms-nav-active-border);
+.shell-alert {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--cms-danger-bg);
+  color: var(--cms-danger);
+  font-size: 13px;
 }
 main {
-  padding: 22px 0 48px;
+  padding: 14px 0 36px;
   min-width: 0;
 }
-@media (max-width: 600px) {
-  .account {
-    gap: 5px;
+@media (max-width: 1024px) {
+  .masthead-inner {
+    flex-wrap: wrap;
+    padding-block: 6px;
+    gap: 6px 10px;
   }
-  .account span {
+  .masthead-left {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .masthead-right {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 600px) {
+  .brand-role,
+  .account-name {
     display: none;
   }
-  .term-bar {
-    gap: 7px;
-    font-size: 13px;
-  }
   .term-select {
-    width: 180px;
-  }
-  .sections {
-    gap: 16px;
+    width: 150px;
   }
 }
 </style>

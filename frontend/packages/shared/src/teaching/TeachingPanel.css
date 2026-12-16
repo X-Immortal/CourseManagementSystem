@@ -1,6 +1,6 @@
 .teaching-panel {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   color: var(--cms-text-primary);
 }
 .teaching-head,
@@ -8,7 +8,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px 10px;
 }
 .teaching-head {
   justify-content: space-between;
@@ -20,24 +20,24 @@
   margin: 0;
 }
 .teaching-panel h2 {
-  font-size: 24px;
+  font-size: 16px;
   letter-spacing: 0.01em;
 }
 .teaching-panel h3,
 .teaching-dialog h3 {
-  font-size: 17px;
+  font-size: 15px;
 }
 .teaching-card {
   background: var(--cms-bg-surface);
-  padding: 18px;
+  padding: 14px;
   border: 1px solid var(--cms-border-color);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .teaching-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 .teaching-form label,
 .teaching-field {

@@ -73,25 +73,26 @@ watch(page, refresh);
 </script>
 
 <template>
-  <section aria-labelledby="activity-heading">
-    <h1 id="activity-heading">操作记录</h1>
+  <section class="activity-sheet" aria-labelledby="activity-heading">
+    <h1 id="activity-heading" class="sr-only">操作记录</h1>
     <form class="activity-controls" @submit.prevent="applySearch">
       <el-input
         v-model="search"
+        size="small"
         aria-label="搜索操作记录"
         placeholder="搜索课程、姓名或操作说明"
         clearable
         @clear="applySearch"
       />
-      <el-select v-model="action" aria-label="操作类型" style="width: 180px">
+      <el-select v-model="action" size="small" aria-label="操作类型" style="width: 170px">
         <el-option value="" label="全部操作类型" />
         <el-option v-for="(label, key) in activityLabels" :key="key" :value="key" :label="label" />
       </el-select>
-      <el-checkbox v-model="allTerms">全部学期（含目录与方案）</el-checkbox>
-      <el-button native-type="submit" type="primary">查询</el-button>
+      <el-checkbox v-model="allTerms" size="small">全部学期（含目录与方案）</el-checkbox>
+      <el-button size="small" native-type="submit" type="primary">查询</el-button>
     </form>
     <p v-if="errorMessage" role="alert">
-      {{ errorMessage }} <el-button @click="refresh">重试</el-button>
+      {{ errorMessage }} <el-button size="small" @click="refresh">重试</el-button>
     </p>
     <el-table v-else v-loading="loading" :data="entries" empty-text="未找到操作记录" row-key="id">
       <el-table-column label="操作时间" min-width="166"
@@ -116,29 +117,47 @@ watch(page, refresh);
       <el-table-column prop="detail" label="说明" min-width="210" />
     </el-table>
     <div class="pager">
-      <el-button :disabled="page === 0 || loading" @click="page--">上一页</el-button
-      ><span>第 {{ page + 1 }} 页</span
-      ><el-button :disabled="!hasMore || loading" @click="page++">下一页</el-button>
+      <el-button size="small" :disabled="page === 0 || loading" @click="page--">上一页</el-button
+      ><span class="cms-tabular">第 {{ page + 1 }} 页</span
+      ><el-button size="small" :disabled="!hasMore || loading" @click="page++">下一页</el-button>
     </div>
   </section>
 </template>
 <style scoped>
-h1 {
-  font-size: 24px;
-  color: var(--cms-heading-color);
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.activity-sheet {
+  background: var(--cms-bg-surface);
+  border: 1px solid var(--cms-border-color);
+  border-radius: 8px;
+  padding: 12px 14px;
 }
 .activity-controls,
 .pager {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
   flex-wrap: wrap;
-  margin: 16px 0;
+}
+.activity-controls {
+  margin-bottom: 10px;
 }
 .activity-controls .el-input {
-  width: min(100%, 300px);
+  width: min(100%, 260px);
 }
 .pager {
   justify-content: flex-end;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--cms-text-secondary);
 }
 </style>
