@@ -275,6 +275,64 @@ describe('buildScheduleDays', () => {
       ['课程A', 0],
     ]);
   });
+
+  it('gives non-overlapping periods full column span even when another period has 3 overlapping blocks', () => {
+    const official = [
+      makeEntry({ id: 1, name: '单课5-6', source: 'SELF' }, [
+        {
+          meetingId: 1,
+          weekday: 1,
+          firstPeriod: 5,
+          lastPeriod: 6,
+          weeks: [1],
+          room: 'A',
+          changeId: null,
+        },
+      ]),
+      makeEntry({ id: 2, name: '并排7-8甲', source: 'SELF' }, [
+        {
+          meetingId: 2,
+          weekday: 1,
+          firstPeriod: 7,
+          lastPeriod: 8,
+          weeks: [1],
+          room: 'B',
+          changeId: null,
+        },
+      ]),
+      makeEntry({ id: 3, name: '并排7-8乙', source: 'SELF' }, [
+        {
+          meetingId: 3,
+          weekday: 1,
+          firstPeriod: 7,
+          lastPeriod: 8,
+          weeks: [1],
+          room: 'C',
+          changeId: null,
+        },
+      ]),
+      makeEntry({ id: 4, name: '并排7-8丙', source: 'SELF' }, [
+        {
+          meetingId: 4,
+          weekday: 1,
+          firstPeriod: 7,
+          lastPeriod: 8,
+          weeks: [1],
+          room: 'D',
+          changeId: null,
+        },
+      ]),
+    ];
+    const monday = buildScheduleDays({ official, week: 1 })[0]!;
+    expect(monday.lanes).toBe(3);
+    expect(monday.gridCols).toBe(3);
+    expect(monday.entries.map((b) => [b.name, b.colStart, b.colSpan])).toEqual([
+      ['单课5-6', 1, 3],
+      ['并排7-8甲', 1, 1],
+      ['并排7-8乙', 2, 1],
+      ['并排7-8丙', 3, 1],
+    ]);
+  });
 });
 
 describe('nonFixedEntries', () => {

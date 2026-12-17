@@ -10,17 +10,29 @@ import {
 
 export interface ScheduleBlock {
   id: string;
+  sectionId?: number;
   name: string;
   subtitle: string;
   kind: 'official' | 'candidate' | 'previous';
   parity: WeekParity;
   meeting: Meeting;
   lane: number;
+  colStart: number;
+  colSpan: number;
 }
 
 export interface DaySchedule {
   entries: ScheduleBlock[];
   lanes: number;
+  gridCols: number;
+}
+
+function gcd(a: number, b: number): number {
+  return b === 0 ? a : gcd(b, a % b);
+}
+
+function lcm(a: number, b: number): number {
+  return (a / gcd(a, b)) * b;
 }
 
 export function buildScheduleDays(options: {
@@ -37,11 +49,14 @@ export function buildScheduleDays(options: {
     entry.meetings.forEach((meeting, index) =>
       result.push({
         id: `${kind}-${entry.section.id}-${index}`,
+        sectionId: entry.section.id,
         name: entry.section.name,
         kind,
         parity: weekParity(meeting.weeks),
         meeting,
         lane: 0,
+        colStart: 1,
+        colSpan: 1,
         subtitle: kind === 'candidate' ? '候选预览' : sourceLabel[entry.section.source!],
       }),
     );
@@ -74,6 +89,8 @@ export function buildScheduleDays(options: {
           kind: 'previous',
           parity: weekParity(notice.weeks),
           lane: 0,
+          colStart: 1,
+          colSpan: 1,
           meeting: { ...notice, changeId: notice.id },
         });
       }
@@ -97,13 +114,42 @@ export function buildScheduleDays(options: {
           a.meeting.firstPeriod - b.meeting.firstPeriod ||
           b.meeting.lastPeriod - a.meeting.lastPeriod,
       );
-    const ends: number[] = [];
+    // 按时间重叠切分独立连通簇，避免某一时段的并排挤窄同一天其他不重叠时段的卡片。
+    const clusters: { blocks: ScheduleBlock[]; laneCount: number }[] = [];
+    let current: ScheduleBlock[] = [];
+    let clusterEnd = -1;
     for (const b of entries) {
-      const free = ends.findIndex((end) => end < b.meeting.firstPeriod);
-      b.lane = free < 0 ? ends.length : free;
-      ends[b.lane] = b.meeting.lastPeriod;
+      if (current.length && b.meeting.firstPeriod > clusterEnd) {
+        clusters.push({ blocks: current, laneCount: 1 });
+        current = [];
+        clusterEnd = -1;
+      }
+      current.push(b);
+      if (b.meeting.lastPeriod > clusterEnd) clusterEnd = b.meeting.lastPeriod;
     }
-    return { entries, lanes: Math.max(1, ends.length) };
+    if (current.length) clusters.push({ blocks: current, laneCount: 1 });
+
+    let maxLanes = 1;
+    let gridCols = 1;
+    for (const cluster of clusters) {
+      const ends: number[] = [];
+      for (const b of cluster.blocks) {
+        const free = ends.findIndex((end) => end < b.meeting.firstPeriod);
+        b.lane = free < 0 ? ends.length : free;
+        ends[b.lane] = b.meeting.lastPeriod;
+      }
+      cluster.laneCount = Math.max(1, ends.length);
+      if (cluster.laneCount > maxLanes) maxLanes = cluster.laneCount;
+      gridCols = lcm(gridCols, cluster.laneCount);
+    }
+    for (const cluster of clusters) {
+      const span = gridCols / cluster.laneCount;
+      for (const b of cluster.blocks) {
+        b.colSpan = span;
+        b.colStart = b.lane * span + 1;
+      }
+    }
+    return { entries, lanes: maxLanes, gridCols };
   });
 }
 

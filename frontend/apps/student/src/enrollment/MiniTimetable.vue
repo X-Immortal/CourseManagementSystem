@@ -1,28 +1,41 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { buildScheduleDays, nonFixedEntries } from './schedule';
+import { computed, ref, watch } from 'vue';
+import { buildScheduleDays, nonFixedEntries, type ScheduleBlock } from './schedule';
 import { weeksLabel, type Entry, type WeekParity } from './types';
 
 const props = defineProps<{
   official: Entry[];
   hovered?: Entry | null;
   termId: number | null;
+  disabled?: boolean;
+}>();
+
+const emit = defineEmits<{
+  drop: [sectionId: number];
 }>();
 
 const dayLabels = ['一', '二', '三', '四', '五', '六', '日'];
 const parity = ref<WeekParity>('ALL');
+const dropMode = ref(false);
 const parityOptions: { value: WeekParity; label: string }[] = [
   { value: 'ALL', label: '全部' },
   { value: 'ODD', label: '单周' },
   { value: 'EVEN', label: '双周' },
 ];
 
+watch(
+  () => props.official.length,
+  (len) => {
+    if (!len) dropMode.value = false;
+  },
+);
+
 const credits = computed(() => props.official.reduce((sum, e) => sum + e.section.credits, 0));
 
 const allDays = computed(() =>
   buildScheduleDays({
     official: props.official,
-    candidate: props.hovered ?? null,
+    candidate: dropMode.value ? null : (props.hovered ?? null),
     week: 0,
     parity: parity.value,
   }),
@@ -64,10 +77,24 @@ function isConflictBlock(
       b.meeting.weeks.some((w) => weeks.includes(w)),
   );
 }
+function toggleDropMode() {
+  if (!props.official.length || props.disabled) return;
+  dropMode.value = !dropMode.value;
+}
+
+function onBlockClick(block: ScheduleBlock) {
+  if (!dropMode.value || props.disabled || block.kind !== 'official' || !block.sectionId) return;
+  emit('drop', block.sectionId);
+}
+
+function onNonFixedDrop(sectionId: number) {
+  if (!dropMode.value || props.disabled) return;
+  emit('drop', sectionId);
+}
 </script>
 
 <template>
-  <aside class="mini-tt" aria-label="本学期课表预览">
+  <aside class="mini-tt" :class="{ 'drop-mode': dropMode }" aria-label="本学期课表预览">
     <div class="mini-tt-head">
       <div class="mini-tt-title">
         <strong>课表预览</strong>
@@ -96,8 +123,15 @@ function isConflictBlock(
       </span>
     </div>
 
-    <div class="mini-tt-status" :class="hoveredStatus?.tone ?? 'idle'">
-      <template v-if="hovered && hoveredStatus">
+    <div
+      class="mini-tt-status"
+      :class="dropMode ? 'drop' : (hoveredStatus?.tone ?? 'idle')"
+      role="status"
+    >
+      <template v-if="dropMode">
+        <span class="mini-tt-hint">退选模式：点击下方课表卡片即可退选</span>
+      </template>
+      <template v-else-if="hovered && hoveredStatus">
         <span class="mini-tt-hover-name">{{ hovered.section.name }}</span>
         <span class="mini-tt-badge">{{ hoveredStatus.text }}</span>
       </template>
@@ -113,7 +147,7 @@ function isConflictBlock(
         <span class="mini-head-cell">{{ dayLabels[index] }}</span>
         <div
           class="mini-hours"
-          :style="{ gridTemplateColumns: 'repeat(' + day.lanes + ', minmax(0, 1fr))' }"
+          :style="{ gridTemplateColumns: 'repeat(' + day.gridCols + ', minmax(0, 1fr))' }"
         >
           <div
             v-for="block in day.entries"
@@ -122,6 +156,7 @@ function isConflictBlock(
             :class="[
               block.kind,
               block.parity !== 'ALL' ? 'parity-' + block.parity.toLowerCase() : '',
+              dropMode && block.kind === 'official' ? 'droppable' : '',
               block.kind === 'candidate' &&
               isConflictBlock(
                 index,
@@ -132,15 +167,31 @@ function isConflictBlock(
                 ? 'conflict'
                 : '',
             ]"
-            :title="`${block.name}（${weeksLabel(block.meeting.weeks)} · ${block.meeting.room}）`"
+            :role="dropMode && block.kind === 'official' ? 'button' : undefined"
+            :tabindex="dropMode && block.kind === 'official' ? 0 : undefined"
+            :aria-label="dropMode && block.kind === 'official' ? `退选 ${block.name}` : undefined"
+            :title="
+              dropMode && block.kind === 'official'
+                ? `点击退选：${block.name}`
+                : `${block.name}（${weeksLabel(block.meeting.weeks)} · ${block.meeting.room}）`
+            "
             :style="{
               gridRow:
                 block.meeting.firstPeriod +
                 ' / span ' +
                 (block.meeting.lastPeriod - block.meeting.firstPeriod + 1),
-              gridColumn: block.lane + 1,
+              gridColumn: block.colStart + ' / span ' + block.colSpan,
             }"
+            @click="onBlockClick(block)"
+            @keydown.enter.prevent="onBlockClick(block)"
+            @keydown.space.prevent="onBlockClick(block)"
           >
+            <i
+              v-if="dropMode && block.kind === 'official'"
+              class="mini-drop-badge"
+              aria-hidden="true"
+              >×</i
+            >
             <i class="mini-parity-tag" :class="block.parity.toLowerCase()">
               {{ block.parity === 'ODD' ? '单' : block.parity === 'EVEN' ? '双' : '每' }}
             </i>
@@ -150,12 +201,41 @@ function isConflictBlock(
       </div>
     </div>
 
+    <div v-if="dropMode && nonFixedOfficial.length" class="mini-nonfixed-drop">
+      <span class="mini-nonfixed-label">无固定时间（点击退选）：</span>
+      <div class="mini-nonfixed-list">
+        <button
+          v-for="e in nonFixedOfficial"
+          :key="e.section.id"
+          type="button"
+          class="mini-nonfixed-chip"
+          :disabled="disabled"
+          @click="onNonFixedDrop(e.section.id)"
+        >
+          <span>{{ e.section.name }}</span>
+          <i aria-hidden="true">×</i>
+        </button>
+      </div>
+    </div>
+
     <div class="mini-tt-foot">
-      <span class="mini-legend"><i class="dot official" />每周</span>
-      <span class="mini-legend"><i class="dot odd" />单周</span>
-      <span class="mini-legend"><i class="dot even" />双周</span>
-      <span class="mini-legend"><i class="dot candidate" />预览</span>
-      <span class="mini-legend"><i class="dot conflict" />冲突</span>
+      <div class="mini-legends">
+        <span class="mini-legend"><i class="dot official" />每周</span>
+        <span class="mini-legend"><i class="dot odd" />单周</span>
+        <span class="mini-legend"><i class="dot even" />双周</span>
+        <span class="mini-legend"><i class="dot candidate" />预览</span>
+        <span class="mini-legend"><i class="dot conflict" />冲突</span>
+      </div>
+      <button
+        type="button"
+        class="mini-drop-toggle"
+        :class="{ active: dropMode }"
+        :aria-pressed="dropMode"
+        :disabled="!official.length || disabled"
+        @click="toggleDropMode"
+      >
+        {{ dropMode ? '退出退选' : '退选' }}
+      </button>
     </div>
   </aside>
 </template>
@@ -166,6 +246,13 @@ function isConflictBlock(
   border: 1px solid var(--cms-border-color);
   border-radius: 8px;
   padding: 12px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.mini-tt.drop-mode {
+  border-color: var(--cms-danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cms-danger) 12%, transparent);
 }
 .mini-tt-head {
   display: flex;
@@ -173,6 +260,36 @@ function isConflictBlock(
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 6px;
+}
+.mini-drop-toggle {
+  border: 1px solid color-mix(in srgb, var(--cms-danger) 45%, var(--cms-border-color));
+  background: transparent;
+  color: var(--cms-danger);
+  border-radius: 5px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+.mini-drop-toggle:hover:not(:disabled) {
+  background: var(--cms-danger-bg);
+}
+.mini-drop-toggle.active {
+  background: var(--cms-danger);
+  border-color: var(--cms-danger);
+  color: #ffffff;
+}
+.mini-drop-toggle.active:hover:not(:disabled) {
+  opacity: 0.92;
+}
+.mini-drop-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .mini-tt-title {
   display: flex;
@@ -245,9 +362,11 @@ function isConflictBlock(
   background: var(--cms-success-bg);
   color: var(--cms-success);
 }
-.mini-tt-status.conflict {
+.mini-tt-status.conflict,
+.mini-tt-status.drop {
   background: var(--cms-danger-bg);
   color: var(--cms-danger);
+  font-weight: 500;
 }
 .mini-tt-status.warn {
   background: var(--cms-warning-bg);
@@ -374,14 +493,90 @@ function isConflictBlock(
   border: 1px dashed var(--cms-danger);
   color: var(--cms-danger);
 }
+.mini-block.official.droppable {
+  cursor: pointer;
+  outline: 1px dashed color-mix(in srgb, var(--cms-danger) 55%, transparent);
+  outline-offset: -1px;
+  transition:
+    transform 0.12s ease,
+    background-color 0.12s ease,
+    outline-color 0.12s ease;
+}
+.mini-block.official.droppable:hover,
+.mini-block.official.droppable:focus-visible {
+  background: var(--cms-danger-bg);
+  border-left-color: var(--cms-danger);
+  color: var(--cms-danger);
+  outline-color: var(--cms-danger);
+}
+.mini-drop-badge {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 700;
+  background: var(--cms-danger);
+  color: #ffffff;
+}
+.mini-nonfixed-drop {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--cms-border-subtle);
+  display: grid;
+  gap: 6px;
+}
+.mini-nonfixed-label {
+  font-size: 11px;
+  color: var(--cms-danger);
+  font-weight: 500;
+}
+.mini-nonfixed-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mini-nonfixed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px dashed var(--cms-danger);
+  background: var(--cms-danger-bg);
+  color: var(--cms-danger);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.mini-nonfixed-chip i {
+  font-style: normal;
+  font-weight: 700;
+}
+.mini-nonfixed-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .mini-tt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--cms-text-muted);
+}
+.mini-legends {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 10px;
-  margin-top: 8px;
-  font-size: 11px;
-  color: var(--cms-text-muted);
 }
 .mini-legend {
   display: inline-flex;

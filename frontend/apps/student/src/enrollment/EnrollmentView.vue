@@ -69,7 +69,6 @@ const {
   submit,
   reconcile,
 } = useEnrollment();
-const showMini = ref(true);
 const filterOpen = ref(false);
 const hovered = ref<Entry | null>(null);
 const activeSubTabs = computed(() => SUB_TABS[filters.tab] ?? []);
@@ -464,17 +463,11 @@ const confirmVisible = computed({
               :label="opt.label"
             />
           </el-select>
-          <el-button size="small" :disabled="selected.length < 2" @click="compare = true">
-            比较 ({{ selected.length }})
-          </el-button>
-          <el-button size="small" text class="en-mini-toggle" @click="showMini = !showMini">
-            {{ showMini ? '收起课表' : '课表预览' }}
-          </el-button>
         </div>
       </div>
     </section>
 
-    <div class="en-workspace-body" :class="{ 'with-side': showMini }">
+    <div class="en-workspace-body with-side">
       <div class="en-list-col">
         <div
           v-if="!loading && !error && otherTabMatches.length"
@@ -504,10 +497,26 @@ const confirmVisible = computed({
 
         <div v-else class="en-list-sheet">
           <div class="en-list-meta">
-            <span class="cms-tabular">共 {{ total }} 个教学班</span>
-            <span v-if="total > size" class="en-muted cms-tabular">
-              第 {{ page }} / {{ Math.ceil(total / size) }} 页
-            </span>
+            <div class="en-list-meta-left cms-tabular">
+              <span>共 {{ total }} 个教学班</span>
+              <span v-if="total > size" class="en-muted">
+                · 第 {{ page }} / {{ Math.ceil(total / size) }} 页
+              </span>
+            </div>
+            <div class="en-list-meta-right">
+              <el-button v-if="selected.length" size="small" link @click="selected = []">
+                清空已选
+              </el-button>
+              <el-button
+                size="small"
+                :type="selected.length >= 2 ? 'primary' : 'default'"
+                plain
+                :disabled="selected.length < 2"
+                @click="compare = true"
+              >
+                比较 ({{ selected.length }})
+              </el-button>
+            </div>
           </div>
 
           <article
@@ -573,7 +582,7 @@ const confirmVisible = computed({
                 >
                 <el-button
                   size="small"
-                  link
+                  plain
                   aria-label="详情与课表预览"
                   @click="open(e.section.id, 'detail')"
                 >
@@ -603,8 +612,14 @@ const confirmVisible = computed({
         </div>
       </div>
 
-      <div v-if="showMini" class="en-side-col">
-        <MiniTimetable :official="official" :hovered="hovered" :term-id="termId" />
+      <div class="en-side-col">
+        <MiniTimetable
+          :official="official"
+          :hovered="hovered"
+          :term-id="termId"
+          :disabled="!!pending"
+          @drop="open($event, 'confirm')"
+        />
       </div>
     </div>
 
@@ -667,12 +682,16 @@ const confirmVisible = computed({
       class="en-dialog"
       align-center
     >
+      <p v-if="confirm?.section.source" class="en-confirm-lead">
+        确定要退选 <strong>{{ confirm.section.name }}</strong>（{{ confirm.section.code }} ·
+        {{ confirm.section.classCode }}班）吗？
+      </p>
       <SectionFacts v-if="confirm" :entry="confirm" :term-name="term?.name" />
       <template #footer>
-        <el-button :disabled="working" @click="confirm = null">返回</el-button>
+        <el-button :disabled="working" @click="confirm = null">取消</el-button>
         <el-button
           v-if="confirm"
-          type="primary"
+          :type="confirm.section.source ? 'danger' : 'primary'"
           :disabled="working || !!pending || !!blocks(confirm).length"
           @click="submit"
         >

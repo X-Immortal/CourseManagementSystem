@@ -90,7 +90,7 @@ const other = computed(() => nonFixedEntries(props.official, props.candidate));
           <b>{{ days[index] }}</b>
           <div
             class="grid-hours"
-            :style="{ gridTemplateColumns: 'repeat(' + day.lanes + ', minmax(0,1fr))' }"
+            :style="{ gridTemplateColumns: 'repeat(' + day.gridCols + ', minmax(0,1fr))' }"
           >
             <div
               v-for="block in day.entries"
@@ -105,7 +105,7 @@ const other = computed(() => nonFixedEntries(props.official, props.candidate));
                   block.meeting.firstPeriod +
                   ' / span ' +
                   (block.meeting.lastPeriod - block.meeting.firstPeriod + 1),
-                gridColumn: block.lane + 1,
+                gridColumn: block.colStart + ' / span ' + block.colSpan,
               }"
             >
               <strong>{{ block.name }}</strong>

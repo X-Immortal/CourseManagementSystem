@@ -377,11 +377,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 7px 14px;
   font-size: 12px;
   color: var(--cms-text-secondary);
   background: var(--cms-bg-subtle);
   border-bottom: 1px solid var(--cms-border-subtle);
+}
+.en-list-meta-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.en-list-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 .en-card {
   padding: 11px 14px;
@@ -599,6 +610,18 @@
 .en-dialog {
   max-height: 90dvh;
   overflow: auto;
+}
+.en-confirm-lead {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--cms-danger-bg);
+  color: var(--cms-danger);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.en-confirm-lead strong {
+  font-weight: 600;
 }
 .en-dialog .el-dialog__footer .el-button + .el-button {
   margin-left: 8px;

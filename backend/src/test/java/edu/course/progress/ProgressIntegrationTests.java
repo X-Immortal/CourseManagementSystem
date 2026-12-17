@@ -184,6 +184,48 @@ class ProgressIntegrationTests extends IntegrationSupport {
     }
 
     @Test
+    void repeatedPhysicalEducationCourseCountsWithinFirstFourAndCapsFromFifth() throws Exception {
+        long t1 = term("2024-09-01");
+        long t2 = term("2025-02-17");
+        long t3 = term("2025-09-01");
+        long t4 = term("2026-02-23");
+        long t5 = term("2026-09-01");
+        long pingPong = call(admin, "POST", "/admin/courses", Map.of(
+                "code", "PE-PP-" + UUID.randomUUID(), "name", "乒乓球初级",
+                "credits", new BigDecimal("0.75"), "department", "体育部", "category", "通修",
+                "description", "体育专项"), 200).asLong();
+        long basketball = call(admin, "POST", "/admin/courses", Map.of(
+                "code", "PE-BB-" + UUID.randomUUID(), "name", "篮球初级",
+                "credits", new BigDecimal("0.75"), "department", "体育部", "category", "通修",
+                "description", "体育专项"), 200).asLong();
+        long fan = call(admin, "POST", "/admin/courses", Map.of(
+                "code", "PE-FN-" + UUID.randomUUID(), "name", "功夫扇",
+                "credits", new BigDecimal("0.75"), "department", "体育部", "category", "通修",
+                "description", "体育专项"), 200).asLong();
+        var category = categoryForm("体育专项", 4, 4, List.of(), List.of(rule("department", "体育部",
+                "creditOverride", 1, "maxCourses", 4, "ruleNote", "体育专项最多计 4 门")), List.of());
+        long version = program(category);
+        bind(version);
+        register(student.id(), t1, pingPong, null);
+        register(student.id(), t2, pingPong, null);
+        register(student.id(), t3, basketball, null);
+        register(student.id(), t4, fan, null);
+
+        var four = progress(student, t4);
+        assertThat(four.path("counts").path("completedCredits").decimalValue()).isEqualByComparingTo("4");
+        assertThat(four.path("counts").path("completedCourses").asInt()).isEqualTo(4);
+        assertThat(four.path("confirmed").valueStream().map(r -> r.path("contributionStatus").asText()).toList())
+                .containsExactly("COUNTED", "COUNTED", "COUNTED", "COUNTED");
+        assertThat(category(four, "体育专项").path("status").asText()).isEqualTo("SATISFIED");
+
+        register(student.id(), t5, pingPong, null);
+        var five = progress(student, t5);
+        assertThat(five.path("counts").path("completedCredits").decimalValue()).isEqualByComparingTo("4");
+        assertThat(five.path("counts").path("completedCourses").asInt()).isEqualTo(4);
+        assertThat(five.path("confirmed").get(0).path("contributionStatus").asText()).isEqualTo("CAP_REACHED");
+    }
+
+    @Test
     void courseGroupRuleCanSatisfyAConditionWithoutAddingTotalCredits() throws Exception {
         long term = term();
         long course = course();
