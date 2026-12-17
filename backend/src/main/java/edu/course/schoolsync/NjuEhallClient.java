@@ -652,6 +652,13 @@ public class NjuEhallClient {
         return "其他";
     }
 
+    public static String inferDepartmentFromCode(String code) {
+        if (code == null) return "未标明院系";
+        if (code.startsWith("0002")) return "大学外语部";
+        if (code.startsWith("0004")) return "体育部";
+        return "未标明院系";
+    }
+
     static String nextTermCode(String termCode) {
         if (termCode == null) return "";
         Matcher m = TERM_CODE_PATTERN.matcher(termCode.trim());

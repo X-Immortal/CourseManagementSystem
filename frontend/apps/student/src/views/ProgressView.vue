@@ -225,8 +225,17 @@ function setRecordFilter(value: RecordFilter) {
             </span>
             <span class="dot">·</span>
             <span class="deficit-inline">
-              毕业尚缺 {{ data.version ? data.counts.remainingCredits : '—' }} 学分 /
-              {{ data.version ? data.counts.remainingCourses : '—' }} 门
+              <template v-if="!data.version">毕业尚缺 —</template>
+              <template v-else-if="data.counts.remainingCredits > 0">
+                毕业尚缺 {{ data.counts.remainingCredits }} 学分<template
+                  v-if="data.counts.remainingCourses > 0"
+                  >（含 {{ data.counts.remainingCourses }} 门必选课）</template
+                >
+              </template>
+              <template v-else-if="data.counts.remainingCourses > 0">
+                毕业尚缺 {{ data.counts.remainingCourses }} 门必选课
+              </template>
+              <template v-else>已满足毕业学分与必选要求</template>
             </span>
           </div>
           <div class="quick">
@@ -391,6 +400,7 @@ function setRecordFilter(value: RecordFilter) {
                   >
                 </span>
               </p>
+              <p v-else-if="!r.passed" class="muted">未通过，不计入培养方案学分。</p>
               <p v-else class="muted">已通过，但当前培养方案缺少对应规则。</p>
               <p v-if="r.pendingReason" class="muted">{{ r.pendingReason }}</p>
               <div class="record-foot">

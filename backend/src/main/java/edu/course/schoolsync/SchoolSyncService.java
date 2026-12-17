@@ -488,7 +488,10 @@ public class SchoolSyncService {
 
     private long ensureCourse(
             String code, String name, BigDecimal credits, String department, String category) {
-        String dept = department == null || department.isBlank() ? "未标明院系" : department;
+        String dept =
+                department == null || department.isBlank() || "未标明院系".equals(department)
+                        ? NjuEhallClient.inferDepartmentFromCode(code)
+                        : department;
         String cat =
                 category == null || category.isBlank()
                         ? NjuEhallClient.inferCategoryFromCode(code)
@@ -500,7 +503,12 @@ public class SchoolSyncService {
                         INSERT INTO course(code, name, credits, department, category, description)
                         VALUES (?, ?, ?, ?, ?, '')
                         ON CONFLICT (code) DO UPDATE SET
-                            name = CASE WHEN course.name = '' THEN EXCLUDED.name ELSE course.name END
+                            name = CASE WHEN course.name = '' THEN EXCLUDED.name ELSE course.name END,
+                            department = CASE
+                                WHEN course.department IN ('', '未标明院系') AND EXCLUDED.department NOT IN ('', '未标明院系')
+                                THEN EXCLUDED.department
+                                ELSE course.department
+                            END
                         RETURNING id
                         """,
                         Long.class,
@@ -509,7 +517,34 @@ public class SchoolSyncService {
                         safeCredits,
                         dept,
                         cat);
-        return id != null ? id : 1L;
+        if (id != null) {
+            linkReadingGroupIfApplicable(code, id);
+            return id;
+        }
+        return 1L;
+    }
+
+    private void linkReadingGroupIfApplicable(String code, long courseId) {
+        if (code == null || code.length() < 4) return;
+        String groupCode =
+                switch (code.substring(0, 4)) {
+                    case "0041" -> "YUEDU-U1";
+                    case "0042" -> "YUEDU-U2";
+                    case "0043" -> "YUEDU-U3";
+                    case "0044" -> "YUEDU-U4";
+                    case "0045" -> "YUEDU-U5";
+                    case "0046" -> "YUEDU-U6";
+                    default -> null;
+                };
+        if (groupCode == null) return;
+        jdbc.update(
+                """
+                INSERT INTO course_group_member(group_id, course_id)
+                SELECT id, ? FROM course_group WHERE code = ?
+                ON CONFLICT DO NOTHING
+                """,
+                courseId,
+                groupCode);
     }
 
     private long upsertSection(

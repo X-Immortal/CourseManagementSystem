@@ -278,11 +278,16 @@ public class ProgressService {
 
         for (var work : works) {
             var row = work.row;
-            var gradHits = work.hits.stream().filter(h -> h.requirementLevel == RequirementLevel.GRADUATION).toList();
+            boolean repeatable = work.hits.stream().anyMatch(h -> isRepeatableHit(h, index));
+            var gradHits =
+                    work.hits.stream()
+                            .filter(h -> h.requirementLevel == RequirementLevel.GRADUATION)
+                            .filter(h -> work.passNo == 1 || isRepeatableHit(h, index))
+                            .toList();
             Hit contributing = gradHits.stream().filter(h -> !h.capped && h.countsTowardTotal).findFirst().orElse(null);
             ContributionStatus status;
             if (!row.passed()) status = ContributionStatus.FAILED;
-            else if (work.passNo > 1) status = ContributionStatus.REPEAT;
+            else if (work.passNo > 1 && !repeatable) status = ContributionStatus.REPEAT;
             else if (contributing != null) status = ContributionStatus.COUNTED;
             else if (!gradHits.isEmpty()
                     && gradHits.stream().anyMatch(h -> h.countsTowardTotal)
@@ -305,12 +310,14 @@ public class ProgressService {
                             : gradHits.stream().findFirst().orElse(work.hits.stream().findFirst().orElse(null));
             BigDecimal recognized = row.passed() && display != null ? display.recognizedCredits : null;
 
-            if (work.passNo == 1 && row.passed()) {
+            if (row.passed() && (work.passNo == 1 || repeatable)) {
                 firstPassPassedCourseIds.add(row.courseId());
                 for (var hit : work.hits) {
-                    firstPassHitsByCategory
-                            .computeIfAbsent(hit.categoryId, ignored -> new ArrayList<>())
-                            .add(hit);
+                    if (work.passNo == 1 || isRepeatableHit(hit, index)) {
+                        firstPassHitsByCategory
+                                .computeIfAbsent(hit.categoryId, ignored -> new ArrayList<>())
+                                .add(hit);
+                    }
                 }
             }
 
@@ -486,8 +493,9 @@ public class ProgressService {
         Map<Long, Integer> usedCourses = new HashMap<>();
         Map<Long, BigDecimal> usedCredits = new HashMap<>();
         for (var work : works) {
-            if (!work.row.passed() || work.passNo != 1) continue;
+            if (!work.row.passed()) continue;
             for (var hit : work.hits) {
+                if (work.passNo > 1 && !isRepeatableHit(hit, index)) continue;
                 if (hit.ruleId == null) continue;
                 MatchRule rule = index.ruleById().get(hit.ruleId);
                 int count = usedCourses.getOrDefault(rule.id(), 0);
@@ -777,6 +785,12 @@ public class ProgressService {
         if (rule.excludeDepartment() == null) return true;
         if (department == null || department.isBlank() || "未标注".equals(department)) return false;
         return !rule.excludeDepartment().equals(department);
+    }
+
+    private static boolean isRepeatableHit(Hit hit, PlanIndex index) {
+        if (index == null || hit.ruleId == null) return false;
+        MatchRule rule = index.ruleById().get(hit.ruleId);
+        return rule != null && "体育部".equals(rule.department());
     }
 
     private static String clean(String value) {

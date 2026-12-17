@@ -67,6 +67,16 @@ const needsCredit = computed(
   () => c.value.counts.remainingCredits > 0 || c.value.counts.remainingCourses > 0,
 );
 
+const deficitText = computed(() => {
+  const { remainingCredits, remainingCourses } = c.value.counts;
+  if (remainingCredits > 0 && remainingCourses > 0) {
+    return `${remainingCredits} 学分（含 ${remainingCourses} 门必选）`;
+  }
+  if (remainingCredits > 0) return `${remainingCredits} 学分`;
+  if (remainingCourses > 0) return `${remainingCourses} 门`;
+  return '';
+});
+
 function searchLink(categoryId?: number, courseId?: number) {
   const query: Record<string, string> = { termId: String(props.termId ?? '') };
   if (categoryId) query.categoryId = String(categoryId);
@@ -150,7 +160,7 @@ function courseStatus(line: CourseLine) {
 
       <div class="cat-right" @click.stop>
         <span v-if="c.status === 'IN_PROGRESS' && needsCredit" class="deficit-chip cms-tabular">
-          缺 {{ c.counts.remainingCredits }}学分/{{ c.counts.remainingCourses }}门
+          缺 {{ deficitText }}
         </span>
         <div class="cat-progress cms-tabular">
           <strong>{{ c.counts.completedCredits }}</strong> / {{ c.minCredits }} 学分
@@ -222,8 +232,7 @@ function courseStatus(line: CourseLine) {
       </section>
 
       <p v-if="hasOpenCredits && !hasChildren" class="open-gap">
-        尚缺 {{ c.counts.remainingCredits }} 学分 /
-        {{ c.counts.remainingCourses }} 门，可点上方“查找本类别教学班”选修。
+        尚缺 {{ deficitText }}，可点上方“查找本类别教学班”选修。
       </p>
 
       <details v-if="c.courses.length" class="course-list">
