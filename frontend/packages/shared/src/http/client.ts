@@ -106,7 +106,12 @@ function isAuthEndpoint(url: string | undefined, portal: PortalKey): boolean {
   return (
     normalized.endsWith(`/auth/${portal}/login`) ||
     normalized.endsWith(`/auth/${portal}/refresh`) ||
-    normalized.endsWith(`/auth/${portal}/logout`)
+    normalized.endsWith(`/auth/${portal}/logout`) ||
+    normalized.endsWith(`/auth/${portal}/password/reset`) ||
+    normalized.endsWith('/auth/student/register') ||
+    normalized.endsWith('/auth/student/registration-options') ||
+    normalized.endsWith('/auth/captcha') ||
+    normalized.endsWith('/auth/email-code')
   );
 }
 
@@ -114,7 +119,13 @@ function isTokenExemptEndpoint(url: string | undefined, portal: PortalKey): bool
   if (!url) return false;
   const normalized = url.split('?')[0] ?? '';
   return (
-    normalized.endsWith(`/auth/${portal}/login`) || normalized.endsWith(`/auth/${portal}/refresh`)
+    normalized.endsWith(`/auth/${portal}/login`) ||
+    normalized.endsWith(`/auth/${portal}/refresh`) ||
+    normalized.endsWith(`/auth/${portal}/password/reset`) ||
+    normalized.endsWith('/auth/student/register') ||
+    normalized.endsWith('/auth/student/registration-options') ||
+    normalized.endsWith('/auth/captcha') ||
+    normalized.endsWith('/auth/email-code')
   );
 }
 

@@ -16,6 +16,8 @@ describe('sanitizeRedirectPath', () => {
     expect(sanitizeRedirectPath('https://evil.example.com/login', fallback)).toBe(fallback);
     expect(sanitizeRedirectPath('/login', fallback)).toBe(fallback);
     expect(sanitizeRedirectPath('/login?redirect=/admin', fallback)).toBe(fallback);
+    expect(sanitizeRedirectPath('/register', fallback)).toBe(fallback);
+    expect(sanitizeRedirectPath('/forgot-password', fallback)).toBe(fallback);
   });
 
   it('accepts and trims valid internal portal paths', () => {

@@ -5,5 +5,6 @@ public enum ErrorCode {
     NOT_FOUND,
     UNAUTHENTICATED,
     FORBIDDEN,
-    CONFLICT
+    CONFLICT,
+    TOO_MANY_REQUESTS
 }

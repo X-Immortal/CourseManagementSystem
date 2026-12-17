@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { ElButton, ElOption, ElSelect } from 'element-plus';
+import {
+  ElButton,
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
+  ElOption,
+  ElSelect,
+} from 'element-plus';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { PortalAuthModule } from '../stores/auth';
@@ -29,6 +36,19 @@ const identity = computed(() => auth.user?.displayName ?? '');
 
 function handleTermChange(value: unknown) {
   if (typeof value === 'number') void selectTerm(value);
+}
+
+function handleAccountCommand(command: string) {
+  if (command === 'profile') {
+    void router.push({ path: '/account', query: termId.value ? { termId: termId.value } : {} });
+  } else if (command === 'security') {
+    void router.push({
+      path: '/account',
+      query: { ...(termId.value ? { termId: termId.value } : {}), tab: 'security' },
+    });
+  } else if (command === 'logout') {
+    void logout();
+  }
 }
 
 async function logout() {
@@ -95,13 +115,37 @@ async function logout() {
         </el-select>
         <SchoolSyncBar v-if="portal.key === 'student'" />
         <div class="account">
-          <span class="account-name">{{ identity }}</span>
-          <el-button link class="masthead-logout" @click="logout">退出</el-button>
+          <el-dropdown trigger="click" @command="handleAccountCommand">
+            <button type="button" class="account-trigger">
+              <span class="account-name">{{ identity }}</span>
+              <span class="account-caret" aria-hidden="true">▾</span>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item disabled>
+                  {{ auth.user?.username }} · {{ portal.shortLabel }}
+                </el-dropdown-item>
+                <el-dropdown-item divided command="profile">个人资料</el-dropdown-item>
+                <el-dropdown-item command="security">修改密码与安全</el-dropdown-item>
+                <el-dropdown-item divided command="logout">退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </div>
     </div>
   </header>
   <div class="portal-frame">
+    <p
+      v-if="auth.user?.mustChangePassword && route.name !== 'account'"
+      class="shell-warn"
+      role="status"
+    >
+      当前使用初始或重置后的临时密码，请先前往
+      <router-link :to="{ path: '/account', query: { tab: 'security', force: '1' } }"
+        >个人中心修改密码</router-link
+      >。
+    </p>
     <p v-if="logoutError" class="shell-alert" role="alert">{{ logoutError }}</p>
     <p v-if="termsError" class="shell-alert" role="alert">
       {{ termsError }} <el-button link @click="reloadTerms">重新读取学期</el-button>
@@ -258,18 +302,42 @@ async function logout() {
   border-left: 1px solid var(--cms-masthead-border);
   font-size: 13px;
 }
-.account-name {
+.account-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 0;
   color: #e2eef2;
+  font: inherit;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.account-trigger:hover,
+.account-trigger:focus-visible {
+  background: var(--cms-masthead-surface);
+  color: #ffffff;
+}
+.account-name {
+  color: inherit;
   white-space: nowrap;
 }
-.masthead-logout {
-  color: var(--cms-masthead-muted);
-  font-size: 12.5px;
-  padding: 0;
+.account-caret {
+  font-size: 11px;
+  opacity: 0.85;
 }
-.masthead-logout:hover,
-.masthead-logout:focus-visible {
-  color: #ffffff;
+.shell-warn {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 13px;
+}
+.shell-warn a {
+  color: inherit;
+  font-weight: 600;
 }
 .shell-alert {
   margin: 10px 0 0;

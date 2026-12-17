@@ -109,6 +109,10 @@ class SecurityConfiguration {
                 .authorizeHttpRequests(
                         a ->
                                 a.requestMatchers(
+                                                "/auth/*/password",
+                                                "/auth/*/revoke-others")
+                                        .authenticated()
+                                        .requestMatchers(
                                                 "/auth/**",
                                                 "/school-sync/auth/**",
                                                 "/school-sync/cas/**",

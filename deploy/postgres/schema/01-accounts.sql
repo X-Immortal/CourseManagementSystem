@@ -4,6 +4,23 @@ CREATE TABLE app_user (
     password_hash text NOT NULL,
     display_name text NOT NULL,
     role text NOT NULL CHECK (role IN ('STUDENT','TEACHER','ADMIN')),
+    status text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','DISABLED')),
     major text,
-    entry_year integer
+    entry_year integer CHECK (entry_year IS NULL OR entry_year BETWEEN 1990 AND 2100),
+    department text,
+    email text,
+    phone text,
+    token_version int NOT NULL DEFAULT 1 CHECK (token_version >= 1),
+    must_change_password boolean NOT NULL DEFAULT false,
+    last_login_at timestamptz,
+    password_changed_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE UNIQUE INDEX app_user_email_uq
+    ON app_user (lower(email))
+    WHERE email IS NOT NULL AND btrim(email) <> '';
+
+CREATE INDEX app_user_role_status_idx
+    ON app_user (role, status, id DESC);

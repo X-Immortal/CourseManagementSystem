@@ -188,6 +188,49 @@ public class ProgramService {
         audit.record(actor, AuditAction.BIND_PROGRAM, null, student, "绑定培养方案版本 " + version);
     }
 
+    public RegistrationProgramOptions registrationOptions() {
+        var all = versions.listDesc();
+        var majors =
+                all.stream()
+                        .map(v -> v.major)
+                        .filter(m -> m != null && !m.isBlank())
+                        .distinct()
+                        .sorted()
+                        .toList();
+        var years =
+                all.stream()
+                        .map(v -> v.entryYear)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .sorted(Comparator.reverseOrder())
+                        .toList();
+        return new RegistrationProgramOptions(majors, years);
+    }
+
+    @Transactional
+    public Version bindMatchingProgram(
+            long actor, long student, String major, Integer entryYear) {
+        if (major == null || major.isBlank() || entryYear == null) {
+            return null;
+        }
+        String normalizedMajor = major.strip();
+        var matched =
+                versions.listDesc().stream()
+                        .filter(
+                                v ->
+                                        normalizedMajor.equals(v.major)
+                                                && Objects.equals(entryYear, v.entryYear))
+                        .findFirst()
+                        .orElse(null);
+        if (matched == null) {
+            return null;
+        }
+        bind(actor, student, matched.id);
+        return toVersion(matched);
+    }
+
+    public record RegistrationProgramOptions(List<String> majors, List<Integer> entryYears) {}
+
     private static String clean(String value) {
         return value == null || value.isBlank() ? null : value.strip();
     }

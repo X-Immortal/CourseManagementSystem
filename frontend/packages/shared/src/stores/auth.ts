@@ -3,7 +3,13 @@ import { defineStore } from 'pinia';
 import type { AxiosInstance } from 'axios';
 import { PORTAL_CONFIGS, ROLE_LABELS } from '../config/portals';
 import { ApiClientError, createApiClient, toApiClientError } from '../http/client';
-import type { AuthResponse, AuthUser, LoginRequest, PortalKey } from '../types/auth';
+import type {
+  AuthResponse,
+  AuthUser,
+  LoginRequest,
+  PortalKey,
+  RegisterStudentRequest,
+} from '../types/auth';
 
 export function createPortalAuthModule(portal: PortalKey) {
   const portalDescriptor = PORTAL_CONFIGS[portal];
@@ -42,9 +48,27 @@ export function createPortalAuthModule(portal: PortalKey) {
       const response = await apiClient.post<AuthResponse>(`/auth/${portal}/login`, {
         username: credentials.username.trim(),
         password: credentials.password,
+        ...(credentials.captchaId ? { captchaId: credentials.captchaId } : {}),
+        ...(credentials.captchaCode ? { captchaCode: credentials.captchaCode.trim() } : {}),
       });
       setSession(response.data);
       return response.data;
+    }
+
+    async function register(payload: RegisterStudentRequest): Promise<AuthResponse> {
+      const response = await apiClient.post<AuthResponse>('/auth/student/register', payload);
+      setSession(response.data);
+      return response.data;
+    }
+
+    function applySession(payload: AuthResponse): void {
+      setSession(payload);
+    }
+
+    function updateDisplayName(displayName: string): void {
+      if (user.value) {
+        user.value = { ...user.value, displayName };
+      }
     }
 
     async function refresh(): Promise<AuthResponse> {
@@ -92,6 +116,9 @@ export function createPortalAuthModule(portal: PortalKey) {
       authNotice,
       isAuthenticated,
       login,
+      register,
+      applySession,
+      updateDisplayName,
       refresh,
       ensureInitialized,
       logout,

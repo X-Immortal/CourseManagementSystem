@@ -43,6 +43,7 @@ services:
       REDIS_PORT: 6379
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
       SCHOOL_SYNC_MODE: ${SCHOOL_SYNC_MODE:-live}
+      APP_CAPTCHA_EXPOSE_DEV_CODE: ${APP_CAPTCHA_EXPOSE_DEV_CODE:-true}
     depends_on:
       postgres:
         condition: service_healthy
