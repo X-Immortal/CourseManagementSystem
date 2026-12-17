@@ -1,5 +1,8 @@
 import { createRouter, createWebHistory, type RouteRecordRaw, type Router } from 'vue-router';
+import AccountSettingsView from '../components/AccountSettingsView.vue';
+import PortalForgotPasswordView from '../components/PortalForgotPasswordView.vue';
 import PortalLoginView from '../components/PortalLoginView.vue';
+import PortalRegisterView from '../components/PortalRegisterView.vue';
 import PortalShell from '../components/PortalShell.vue';
 import type { PortalAuthModule } from '../stores/auth';
 import type { PortalRouteDefinition } from '../types/auth';
@@ -14,7 +17,13 @@ export function sanitizeRedirectPath(redirect: unknown, fallback: string): strin
     return fallback;
   }
   const trimmed = redirect.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/login')) {
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('/login') ||
+    trimmed.startsWith('/register') ||
+    trimmed.startsWith('/forgot-password')
+  ) {
     return fallback;
   }
   return trimmed;
@@ -38,23 +47,65 @@ export function createPortalRouter(options: CreatePortalRouterOptions): Router {
         title: def.title,
       },
     })),
+    {
+      path: 'account',
+      name: 'account',
+      component: AccountSettingsView,
+      props: {
+        authModule,
+      },
+      meta: {
+        title: '个人中心',
+      },
+    },
   ];
+
+  const publicRoutes: RouteRecordRaw[] = [
+    {
+      path: '/login',
+      name: 'login',
+      component: PortalLoginView,
+      props: {
+        authModule,
+      },
+      meta: {
+        requiresAuth: false,
+        title: `登录 · ${portalDescriptor.label}`,
+      },
+    },
+    {
+      path: '/forgot-password',
+      name: 'forgot-password',
+      component: PortalForgotPasswordView,
+      props: {
+        authModule,
+      },
+      meta: {
+        requiresAuth: false,
+        title: `找回密码 · ${portalDescriptor.label}`,
+      },
+    },
+  ];
+
+  if (portalDescriptor.key === 'student') {
+    publicRoutes.push({
+      path: '/register',
+      name: 'register',
+      component: PortalRegisterView,
+      props: {
+        authModule,
+      },
+      meta: {
+        requiresAuth: false,
+        title: `注册 · ${portalDescriptor.label}`,
+      },
+    });
+  }
 
   const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     routes: [
-      {
-        path: '/login',
-        name: 'login',
-        component: PortalLoginView,
-        props: {
-          authModule,
-        },
-        meta: {
-          requiresAuth: false,
-          title: `登录 · ${portalDescriptor.label}`,
-        },
-      },
+      ...publicRoutes,
       {
         path: '/',
         component: PortalShell,
@@ -89,7 +140,10 @@ export function createPortalRouter(options: CreatePortalRouterOptions): Router {
       };
     }
 
-    if (to.name === 'login' && authStore.isAuthenticated) {
+    if (
+      (to.name === 'login' || to.name === 'register' || to.name === 'forgot-password') &&
+      authStore.isAuthenticated
+    ) {
       return sanitizeRedirectPath(to.query.redirect, portalDescriptor.defaultHomePath);
     }
 
@@ -111,7 +165,11 @@ export function createPortalRouter(options: CreatePortalRouterOptions): Router {
 
   setSessionExpiredHandler(() => {
     const current = router.currentRoute.value;
-    if (current.name !== 'login') {
+    if (
+      current.name !== 'login' &&
+      current.name !== 'register' &&
+      current.name !== 'forgot-password'
+    ) {
       void router.replace({
         name: 'login',
         query: { redirect: current.fullPath },

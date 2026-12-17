@@ -12,6 +12,7 @@ import {
 import { computed, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Calendar, Reading, Notebook, Setting, ArrowRight } from '@element-plus/icons-vue';
+import { createAccountApi } from '../account/api';
 import { DEMO_PASSWORD, PORTAL_LIST, getPortalUrl } from '../config/portals';
 import { toApiClientError } from '../http/client';
 import { sanitizeRedirectPath } from '../router/createPortalRouter';
@@ -26,6 +27,7 @@ const route = useRoute();
 const router = useRouter();
 const authStore = props.authModule.useAuthStore();
 const portal = props.authModule.portalDescriptor;
+const accountApi = createAccountApi(props.authModule.apiClient, portal.key);
 
 const portalIcons = { student: Reading, teacher: Notebook, admin: Setting };
 const portalTasks = {
@@ -36,19 +38,50 @@ const portalTasks = {
 const formRef = ref<FormInstance>();
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
+const captchaRequired = ref(false);
+const captchaImage = ref('');
+const captchaId = ref('');
+const loadingCaptcha = ref(false);
 
 const form = reactive({
   username: '',
   password: '',
+  captchaCode: '',
 });
 
 const rules: FormRules<typeof form> = {
-  username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
+  username: [{ required: true, message: '请输入账号或邮箱', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+  captchaCode: [
+    {
+      validator: (_rule, value, callback) => {
+        if (captchaRequired.value && !String(value || '').trim()) {
+          callback(new Error('请输入图形验证码'));
+          return;
+        }
+        callback();
+      },
+      trigger: 'blur',
+    },
+  ],
 };
 
 const activeNotice = computed(() => errorMessage.value || authStore.authNotice);
 const noticeType = computed(() => (errorMessage.value ? 'error' : 'warning'));
+
+async function refreshCaptcha(): Promise<void> {
+  loadingCaptcha.value = true;
+  try {
+    const res = await accountApi.fetchCaptcha();
+    captchaId.value = res.captchaId;
+    captchaImage.value = res.imageDataUrl;
+    form.captchaCode = '';
+  } catch (error) {
+    errorMessage.value = toApiClientError(error).message;
+  } finally {
+    loadingCaptcha.value = false;
+  }
+}
 
 function fillDemoCredentials(): void {
   form.username = portal.sampleUsername;
@@ -77,15 +110,26 @@ async function handleSubmit(): Promise<void> {
   errorMessage.value = null;
 
   try {
-    await authStore.login({
+    const session = await authStore.login({
       username: form.username,
       password: form.password,
+      ...(captchaRequired.value
+        ? { captchaId: captchaId.value, captchaCode: form.captchaCode }
+        : {}),
     });
+    if (session.user.mustChangePassword) {
+      await router.replace({ path: '/account', query: { tab: 'security', force: '1' } });
+      return;
+    }
     const target = sanitizeRedirectPath(route.query.redirect, portal.defaultHomePath);
     await router.replace(target);
   } catch (error) {
     const apiError = toApiClientError(error);
     errorMessage.value = apiError.message;
+    if (apiError.problemDetail?.captchaRequired) {
+      captchaRequired.value = true;
+      await refreshCaptcha();
+    }
   } finally {
     submitting.value = false;
   }
@@ -135,11 +179,11 @@ async function handleSubmit(): Promise<void> {
         label-position="top"
         @submit.prevent="handleSubmit"
       >
-        <el-form-item label="用户名" prop="username">
+        <el-form-item label="用户名 / 邮箱" prop="username">
           <el-input
             v-model="form.username"
             autocomplete="username"
-            placeholder="请输入账号"
+            placeholder="请输入账号或绑定邮箱"
             clearable
           />
         </el-form-item>
@@ -153,6 +197,35 @@ async function handleSubmit(): Promise<void> {
             show-password
           />
         </el-form-item>
+
+        <el-form-item v-if="captchaRequired" label="图形验证码" prop="captchaCode">
+          <div class="captcha-row">
+            <el-input
+              v-model="form.captchaCode"
+              placeholder="请输入右侧验证码"
+              maxlength="8"
+              autocomplete="off"
+            />
+            <button
+              type="button"
+              class="captcha-img-btn"
+              :disabled="loadingCaptcha"
+              title="点击刷新验证码"
+              @click="refreshCaptcha"
+            >
+              <img v-if="captchaImage" :src="captchaImage" alt="图形验证码" />
+              <span v-else>加载中…</span>
+            </button>
+          </div>
+        </el-form-item>
+
+        <div class="aux-links">
+          <router-link to="/forgot-password" class="aux-link">忘记密码？</router-link>
+          <router-link v-if="portal.key === 'student'" to="/register" class="aux-link primary">
+            还没有账号？立即注册
+          </router-link>
+          <span v-else class="aux-note">账号由教务管理员分配</span>
+        </div>
 
         <el-form-item class="cms-submit-row">
           <el-button
@@ -261,6 +334,54 @@ nav small {
   color: var(--cms-heading-color);
   font-size: 24px;
   margin: 0 0 24px;
+}
+.captcha-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  align-items: center;
+}
+.captcha-img-btn {
+  flex-shrink: 0;
+  padding: 0;
+  width: 120px;
+  height: 40px;
+  border: 1px solid var(--cms-border-color);
+  border-radius: 6px;
+  background: #f8fafc;
+  cursor: pointer;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--cms-muted);
+}
+.captcha-img-btn img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.aux-links {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: -4px 0 14px;
+  font-size: 13px;
+}
+.aux-link {
+  color: var(--cms-nav-text);
+  text-decoration: none;
+}
+.aux-link:hover {
+  text-decoration: underline;
+}
+.aux-link.primary {
+  color: var(--cms-primary, #0f766e);
+  font-weight: 500;
+}
+.aux-note {
+  color: var(--cms-login-muted);
+  font-size: 12px;
 }
 .cms-submit-button {
   width: 100%;

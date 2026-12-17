@@ -15,9 +15,12 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 class SessionService {
@@ -38,53 +41,140 @@ class SessionService {
     private final BCryptPasswordEncoder passwords;
     private final StringRedisTemplate redis;
     private final JwtEncoder encoder;
+    private final CaptchaService captcha;
 
     SessionService(
             AccountMapper accounts,
             BCryptPasswordEncoder passwords,
             StringRedisTemplate redis,
-            JwtEncoder encoder) {
+            JwtEncoder encoder,
+            CaptchaService captcha) {
         this.accounts = accounts;
         this.passwords = passwords;
         this.redis = redis;
         this.encoder = encoder;
+        this.captcha = captcha;
     }
 
-    record User(long id, String username, String displayName, Role role) {}
+    record User(
+            long id,
+            String username,
+            String displayName,
+            Role role,
+            boolean mustChangePassword) {}
 
     record Session(String accessToken, User user) {}
 
     record Issued(Session session, String refresh) {}
 
-    Issued login(Role role, String username, String password) {
-        var user = accounts.findByUsernameAndRole(username, role);
-        if (user == null || !passwords.matches(password, user.passwordHash)) {
-            throw new DomainException(ErrorCode.UNAUTHENTICATED, "请核对账号、密码和登录入口");
+    Issued login(
+            Role role,
+            String username,
+            String password,
+            String captchaId,
+            String captchaCode) {
+        String identifier = username == null ? "" : username.strip();
+        captcha.checkLoginAllowed(role, identifier, captchaId, captchaCode);
+
+        Account user = accounts.findByUsernameAndRole(identifier, role);
+        if (user == null && identifier.contains("@")) {
+            user = accounts.findByEmailAndRole(identifier, role.name());
         }
-        var refresh = newToken();
-        redis.opsForValue().set(key(role, refresh), user.id.toString(), REFRESH_TTL);
+        if (user == null || !passwords.matches(password, user.passwordHash)) {
+            boolean captchaRequired = captcha.recordLoginFailure(role, identifier);
+            throw new DomainException(
+                    ErrorCode.UNAUTHENTICATED,
+                    "请核对账号、密码和登录入口",
+                    List.of(),
+                    captchaRequired ? Map.of("captchaRequired", true) : Map.of());
+        }
+        if (!user.isActive()) {
+            throw new DomainException(ErrorCode.FORBIDDEN, "该账号已被停用，请联系教务管理员");
+        }
+
+        captcha.clearLoginFailures(role, identifier);
+        if (!identifier.equalsIgnoreCase(user.username)) {
+            captcha.clearLoginFailures(role, user.username);
+        }
+        accounts.touchLastLogin(user.id, Instant.now());
+        return issueNewSession(user);
+    }
+
+    Issued issueNewSession(Account user) {
+        String refresh = newToken();
+        String refreshKey = key(user.role, refresh);
+        redis.opsForValue().set(refreshKey, user.id.toString(), REFRESH_TTL);
+        trackUserToken(user.role, user.id, refreshKey);
         return issue(user, refresh);
     }
 
     Issued refresh(Role role, String refresh) {
-        var oldKey = key(role, refresh);
-        var id = redis.opsForValue().get(oldKey);
+        String oldKey = key(role, refresh);
+        String id = redis.opsForValue().get(oldKey);
         if (id == null) throw expired();
-        var user = accounts.selectById(Long.valueOf(id));
-        if (user == null || user.role != role) throw expired();
-        var next = newToken();
-        var result =
+        Account user = accounts.selectById(Long.valueOf(id));
+        if (user == null || user.role != role || !user.isActive()) {
+            redis.delete(oldKey);
+            untrackUserToken(role, Long.valueOf(id), oldKey);
+            throw expired();
+        }
+        String next = newToken();
+        String nextKey = key(role, next);
+        Long result =
                 redis.execute(
                         ROTATE,
-                        List.of(oldKey, key(role, next)),
+                        List.of(oldKey, nextKey),
                         id,
                         Long.toString(REFRESH_TTL.toSeconds()));
         if (!Long.valueOf(1L).equals(result)) throw expired();
+        untrackUserToken(role, user.id, oldKey);
+        trackUserToken(role, user.id, nextKey);
         return issue(user, next);
     }
 
     void logout(Role role, String refresh) {
-        if (refresh != null) redis.delete(key(role, refresh));
+        if (refresh == null) return;
+        String refreshKey;
+        try {
+            refreshKey = key(role, refresh);
+        } catch (DomainException ex) {
+            return;
+        }
+        String id = redis.opsForValue().get(refreshKey);
+        redis.delete(refreshKey);
+        if (id != null) {
+            try {
+                untrackUserToken(role, Long.valueOf(id), refreshKey);
+            } catch (NumberFormatException ignored) {
+                // Ignore malformed legacy values.
+            }
+        }
+    }
+
+    void revokeAllSessions(Role role, long userId) {
+        String setKey = userTokensKey(role, userId);
+        Set<String> keys = redis.opsForSet().members(setKey);
+        if (keys != null && !keys.isEmpty()) {
+            List<String> toDelete = new ArrayList<>(keys);
+            toDelete.add(setKey);
+            redis.delete(toDelete);
+        } else {
+            redis.delete(setKey);
+        }
+    }
+
+    private void trackUserToken(Role role, long userId, String refreshKey) {
+        String setKey = userTokensKey(role, userId);
+        redis.opsForSet().add(setKey, refreshKey);
+        redis.expire(setKey, REFRESH_TTL);
+    }
+
+    private void untrackUserToken(Role role, long userId, String refreshKey) {
+        redis.opsForSet().remove(userTokensKey(role, userId), refreshKey);
+    }
+
+    private static String userTokensKey(Role role, long userId) {
+        return "course:user:tokens:" + role.name() + ":" + userId;
     }
 
     private Issued issue(Account user, String refresh) {
@@ -96,10 +186,18 @@ class SessionService {
                         .issuedAt(now)
                         .expiresAt(now.plus(ACCESS_TTL))
                         .claim("role", user.role.name())
+                        .claim("ver", user.currentTokenVersion())
                         .build();
         var token = encoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
         return new Issued(
-                new Session(token, new User(user.id, user.username, user.displayName, user.role)),
+                new Session(
+                        token,
+                        new User(
+                                user.id,
+                                user.username,
+                                user.displayName,
+                                user.role,
+                                user.requiresPasswordChange())),
                 refresh);
     }
 

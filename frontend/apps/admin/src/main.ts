@@ -22,6 +22,12 @@ const router = createPortalRouter({
       component: () => import('./views/ProgressView.vue'),
     },
     {
+      path: '/accounts',
+      name: 'accounts',
+      title: '账号管理',
+      component: () => import('./views/AccountsView.vue'),
+    },
+    {
       path: '/activity',
       name: 'activity',
       title: '操作记录',

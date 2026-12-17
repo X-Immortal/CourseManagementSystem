@@ -17,9 +17,11 @@ class ProblemHandler {
                     case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
                     case FORBIDDEN -> HttpStatus.FORBIDDEN;
                     case CONFLICT -> HttpStatus.CONFLICT;
+                    case TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS;
                 };
         var detail = problem(status, exception.code(), exception.getMessage());
         if (!exception.reasons().isEmpty()) detail.setProperty("reasons", exception.reasons());
+        exception.properties().forEach(detail::setProperty);
         return detail;
     }
 

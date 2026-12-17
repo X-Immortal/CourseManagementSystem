@@ -31,6 +31,18 @@ app:
   security:
     jwt:
       private-key: ${JWT_PRIVATE_KEY:}
+    registration:
+      enabled: ${APP_REGISTRATION_ENABLED:true}
+    captcha:
+      expose-dev-code: ${APP_CAPTCHA_EXPOSE_DEV_CODE:false}
+  mail:
+    mode: ${APP_MAIL_MODE:log}
+    from: ${APP_MAIL_FROM:noreply@course-system.local}
+    smtp-host: ${APP_MAIL_SMTP_HOST:}
+    smtp-port: ${APP_MAIL_SMTP_PORT:587}
+    smtp-username: ${APP_MAIL_SMTP_USERNAME:}
+    smtp-password: ${APP_MAIL_SMTP_PASSWORD:}
+    smtp-starttls: ${APP_MAIL_SMTP_STARTTLS:true}
   school-sync:
     mode: ${SCHOOL_SYNC_MODE:live}
     connect-timeout-ms: ${SCHOOL_SYNC_CONNECT_TIMEOUT_MS:15000}
