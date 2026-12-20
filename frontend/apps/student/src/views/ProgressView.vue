@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ElAlert, ElButton, ElOption, ElSelect, ElTabPane, ElTabs, ElTag } from 'element-plus';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { useStudentProgress, type RecordFilter } from '../progress/useStudentProgress';
 import CategoryTreeNode, { type CategoryTreeItem } from '../progress/CategoryTreeNode.vue';
 import {
@@ -28,8 +29,22 @@ const {
   filterRecords,
 } = useStudentProgress();
 
+const route = useRoute();
 const onlyIncomplete = ref(false);
 const collapsedIds = ref<Set<number>>(new Set());
+const focusedCategoryId = ref<number | null>(null);
+const focusedCourseId = ref<number | null>(null);
+let lastFocusKey = '';
+
+function parsePositiveInt(value: unknown): number | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const num = Number(raw);
+  return Number.isInteger(num) && num > 0 ? num : null;
+}
+
+const targetCategoryId = computed(() => parsePositiveInt(route.query.categoryId));
+const targetCourseId = computed(() => parsePositiveInt(route.query.courseId));
 
 function isSatisfied(c: CategoryProgress) {
   return c.status === 'SATISFIED' || c.status === 'ALTERNATIVE_NOT_NEEDED';
@@ -102,6 +117,71 @@ watch(
   () => data.value?.version?.id,
   () => {
     collapsedIds.value = new Set(satisfiedLeafIds.value);
+    if (targetCategoryId.value !== null) {
+      void focusTargetCategory(targetCategoryId.value, targetCourseId.value);
+    }
+  },
+  { immediate: true },
+);
+
+watch(termId, () => {
+  focusedCategoryId.value = null;
+  focusedCourseId.value = null;
+});
+
+function collectAncestorIds(categoryId: number): number[] {
+  const byId = new Map(orderedCategories.value.map((c) => [c.id, c]));
+  const chain: number[] = [];
+  let cur: CategoryProgress | undefined = byId.get(categoryId);
+  while (cur) {
+    chain.push(cur.id);
+    cur = cur.parentId !== null ? byId.get(cur.parentId) : undefined;
+  }
+  return chain;
+}
+
+async function focusTargetCategory(categoryId: number, courseId: number | null) {
+  const target = orderedCategories.value.find((c) => c.id === categoryId);
+  if (!target) return;
+  const key = `${data.value?.version?.id ?? ''}:${categoryId}:${courseId ?? ''}`;
+  if (key === lastFocusKey && focusedCategoryId.value === categoryId) return;
+  lastFocusKey = key;
+
+  tab.value = 'plan';
+  if (onlyIncomplete.value && isSatisfied(target)) {
+    onlyIncomplete.value = false;
+  }
+
+  const next = new Set(collapsedIds.value);
+  for (const id of collectAncestorIds(categoryId)) {
+    next.delete(id);
+  }
+  collapsedIds.value = next;
+  focusedCategoryId.value = categoryId;
+  focusedCourseId.value = courseId;
+
+  await nextTick();
+  if (typeof requestAnimationFrame === 'function') {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  const el = document.getElementById(`progress-cat-${categoryId}`);
+  if (el && typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+watch(
+  [targetCategoryId, targetCourseId, () => orderedCategories.value.length],
+  ([catId, courseId, len]) => {
+    if (catId === null) {
+      focusedCategoryId.value = null;
+      focusedCourseId.value = null;
+      lastFocusKey = '';
+      return;
+    }
+    if (len > 0) {
+      void focusTargetCategory(catId, courseId);
+    }
   },
   { immediate: true },
 );
@@ -314,6 +394,8 @@ function setRecordFilter(value: RecordFilter) {
                 :node="node"
                 :term-id="termId"
                 :collapsed-ids="collapsedIds"
+                :focused-category-id="focusedCategoryId"
+                :focused-course-id="focusedCourseId"
                 @toggle="toggleNode"
                 @drill="drill"
               />

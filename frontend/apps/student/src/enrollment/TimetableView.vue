@@ -10,6 +10,7 @@ import {
   stamp,
   timeLabelOf,
   weeksLabel,
+  type Attribution,
 } from './types';
 import ScheduleGrid from './ScheduleGrid.vue';
 import './enrollment.css';
@@ -45,6 +46,41 @@ const currentWeekInfo = computed(() => {
   }
   return { inTerm: false, label: '当前不在教学周内' };
 });
+
+function matchSourceLabel(source: Attribution['matchSource']) {
+  return source === 'POOL' ? '课程池' : source === 'RULE' ? '匹配规则' : '人工认定';
+}
+
+function categoryLeafName(path: string) {
+  const parts = path.split(' / ').filter(Boolean);
+  return parts[parts.length - 1] || path;
+}
+
+function attributionLabel(a: Attribution, all: Attribution[]) {
+  const leaf = categoryLeafName(a.categoryPath);
+  const duplicateLeaf =
+    all.length > 1 && all.filter((item) => categoryLeafName(item.categoryPath) === leaf).length > 1;
+  if (!duplicateLeaf) return leaf;
+  const parts = a.categoryPath.split(' / ').filter(Boolean);
+  return parts.length >= 2 ? parts.slice(-2).join(' / ') : a.categoryPath;
+}
+
+function attributionTooltip(a: Attribution) {
+  const parts = [a.categoryPath, matchSourceLabel(a.matchSource)];
+  if (a.recognizedCredits !== null) parts.push(`认定 ${a.recognizedCredits} 学分`);
+  if (!a.countsTowardTotal) parts.push('仅满足条件，不额外加分');
+  parts.push('点击定位到培养进度中的该类别');
+  return parts.join(' · ');
+}
+
+function progressCategoryLink(categoryId: number, courseId: number) {
+  const query: Record<string, string> = {
+    categoryId: String(categoryId),
+    courseId: String(courseId),
+  };
+  if (termId.value !== null) query.termId = String(termId.value);
+  return { path: '/progress', query };
+}
 
 function onSynced() {
   void load();
@@ -124,8 +160,10 @@ onUnmounted(() => window.removeEventListener('cms:school-sync-updated', onSynced
                       :to="{ path: '/workspace', query: { termId, code: e.section.code } }"
                       >同课换班</router-link
                     >
-                    <router-link :to="{ path: '/progress', query: { termId } }"
-                      >培养归属</router-link
+                    <router-link
+                      v-if="!e.attributions?.length"
+                      :to="{ path: '/progress', query: { termId } }"
+                      >查看培养进度</router-link
                     >
                   </div>
                 </div>
@@ -134,6 +172,25 @@ onUnmounted(() => window.removeEventListener('cms:school-sync-updated', onSynced
                   <span class="cms-tabular">{{ e.section.credits }} 学分</span> ·
                   {{ scheduleOf(e) }}
                 </p>
+                <div class="tt-item-attrs">
+                  <span class="tt-attr-label">培养归属</span>
+                  <template v-if="e.attributions?.length">
+                    <router-link
+                      v-for="a in e.attributions"
+                      :key="a.categoryId"
+                      class="tt-attr-pill"
+                      :title="attributionTooltip(a)"
+                      :to="progressCategoryLink(a.categoryId, e.section.courseId)"
+                    >
+                      <span>{{ attributionLabel(a, e.attributions) }}</span>
+                      <span v-if="a.recognizedCredits !== null" class="tt-attr-credits cms-tabular"
+                        >{{ a.recognizedCredits }}学分</span
+                      >
+                      <span class="tt-attr-arrow" aria-hidden="true">→</span>
+                    </router-link>
+                  </template>
+                  <span v-else class="tt-attr-unmatched">未匹配当前培养方案</span>
+                </div>
               </article>
             </div>
           </el-tab-pane>
@@ -293,5 +350,47 @@ onUnmounted(() => window.removeEventListener('cms:school-sync-updated', onSynced
   margin: 4px 0 0;
   font-size: 13px;
   color: var(--cms-text-secondary);
+}
+.tt-item-attrs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.tt-attr-label {
+  color: var(--cms-text-muted);
+  font-weight: 500;
+}
+.tt-attr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(9, 105, 96, 0.28);
+  background: var(--cms-primary-soft);
+  color: var(--cms-primary);
+  text-decoration: none;
+  font-weight: 500;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+.tt-attr-pill:hover {
+  border-color: var(--cms-primary);
+  background: rgba(9, 105, 96, 0.14);
+}
+.tt-attr-credits {
+  font-weight: 400;
+  color: var(--cms-text-secondary);
+}
+.tt-attr-arrow {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.tt-attr-unmatched {
+  color: var(--cms-text-muted);
 }
 </style>

@@ -21,12 +21,6 @@ const router = createPortalRouter({
       title: '培养进度',
       component: () => import('./views/ProgressView.vue'),
     },
-    {
-      path: '/activity',
-      name: 'activity',
-      title: '操作记录',
-      component: () => import('@cms/shared/activity'),
-    },
   ],
 });
 

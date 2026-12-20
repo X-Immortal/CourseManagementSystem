@@ -40,11 +40,19 @@ function handleTermChange(value: unknown) {
 
 function handleAccountCommand(command: string) {
   if (command === 'profile') {
-    void router.push({ path: '/account', query: termId.value ? { termId: termId.value } : {} });
+    void router.push({
+      path: '/account',
+      query: { ...(termId.value ? { termId: termId.value } : {}), tab: 'profile' },
+    });
   } else if (command === 'security') {
     void router.push({
       path: '/account',
       query: { ...(termId.value ? { termId: termId.value } : {}), tab: 'security' },
+    });
+  } else if (command === 'activity') {
+    void router.push({
+      path: '/account',
+      query: { ...(termId.value ? { termId: termId.value } : {}), tab: 'activity' },
     });
   } else if (command === 'logout') {
     void logout();
@@ -88,20 +96,6 @@ async function logout() {
           :to="{ path: '/timetable', query: { termId } }"
           >变更 {{ context.changes }}</router-link
         >
-        <template v-if="context && portal.key !== 'student'">
-          <router-link
-            v-if="context.changes"
-            class="masthead-badge"
-            :to="{ path: portal.key === 'admin' ? '/reviews' : '/changes', query: { termId } }"
-            >待审变更 {{ context.changes }}</router-link
-          >
-          <router-link
-            v-if="context.results"
-            class="masthead-badge"
-            :to="{ path: '/results', query: { termId } }"
-            >{{ portal.key === 'admin' ? '待复核' : '待录成绩' }} {{ context.results }}</router-link
-          >
-        </template>
         <el-select
           aria-label="当前学期"
           class="term-select"
@@ -127,6 +121,9 @@ async function logout() {
                 </el-dropdown-item>
                 <el-dropdown-item divided command="profile">个人资料</el-dropdown-item>
                 <el-dropdown-item command="security">修改密码与安全</el-dropdown-item>
+                <el-dropdown-item v-if="portal.key === 'student'" command="activity">
+                  操作记录
+                </el-dropdown-item>
                 <el-dropdown-item divided command="logout">退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </template>
