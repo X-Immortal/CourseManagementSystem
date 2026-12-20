@@ -2,6 +2,7 @@
 import {
   ElAlert,
   ElButton,
+  ElDialog,
   ElForm,
   ElFormItem,
   ElIcon,
@@ -10,9 +11,10 @@ import {
   ElSelect,
   type FormInstance,
   type FormRules,
+  type InputInstance,
 } from 'element-plus';
 import { Calendar } from '@element-plus/icons-vue';
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { createAccountApi } from '../account/api';
 import { toApiClientError } from '../http/client';
@@ -28,9 +30,13 @@ const portal = props.authModule.portalDescriptor;
 const accountApi = createAccountApi(props.authModule.apiClient, portal.key);
 
 const formRef = ref<FormInstance>();
+const emailCodeInputRef = ref<InputInstance>();
+const captchaInputRef = ref<InputInstance>();
 const submitting = ref(false);
 const sendingCode = ref(false);
 const loadingCaptcha = ref(false);
+const captchaDialogVisible = ref(false);
+const captchaDialogError = ref<string | null>(null);
 const errorMessage = ref<string | null>(null);
 const infoMessage = ref<string | null>(null);
 const captchaId = ref('');
@@ -128,22 +134,45 @@ async function refreshCaptcha(): Promise<void> {
     captchaId.value = res.captchaId;
     captchaImage.value = res.imageDataUrl;
     form.captchaCode = '';
+    await nextTick();
+    captchaInputRef.value?.focus();
   } catch (error) {
-    errorMessage.value = toApiClientError(error).message;
+    captchaDialogError.value = toApiClientError(error).message;
   } finally {
     loadingCaptcha.value = false;
   }
 }
 
-async function handleSendEmailCode(): Promise<void> {
+function resetCaptchaDialog(): void {
+  captchaDialogVisible.value = false;
+  captchaDialogError.value = null;
+  captchaId.value = '';
+  captchaImage.value = '';
+  form.captchaCode = '';
+}
+
+async function openCaptchaDialog(): Promise<void> {
   errorMessage.value = null;
   infoMessage.value = null;
   if (!form.email.trim()) {
     errorMessage.value = '请先输入邮箱地址';
     return;
   }
+  const emailValid = await formRef.value
+    ?.validateField('email')
+    .then(() => true)
+    .catch(() => false);
+  if (emailValid === false) return;
+
+  captchaDialogError.value = null;
+  captchaDialogVisible.value = true;
+  await refreshCaptcha();
+}
+
+async function confirmCaptchaAndSend(): Promise<void> {
+  captchaDialogError.value = null;
   if (!form.captchaCode.trim()) {
-    errorMessage.value = '请先输入图形验证码';
+    captchaDialogError.value = '请输入图形验证码';
     return;
   }
   sendingCode.value = true;
@@ -158,10 +187,18 @@ async function handleSendEmailCode(): Promise<void> {
     infoMessage.value = res.devCode
       ? `验证码已发送（开发模式验证码：${res.devCode}）`
       : '验证码已发送至邮箱，请查收（10 分钟内有效）';
-    await refreshCaptcha();
+    resetCaptchaDialog();
+    await nextTick();
+    emailCodeInputRef.value?.focus();
   } catch (error) {
-    errorMessage.value = toApiClientError(error).message;
-    await refreshCaptcha();
+    const message = toApiClientError(error).message;
+    if (message.includes('图形验证码')) {
+      captchaDialogError.value = message;
+      await refreshCaptcha();
+    } else {
+      resetCaptchaDialog();
+      errorMessage.value = message;
+    }
   } finally {
     sendingCode.value = false;
   }
@@ -195,7 +232,6 @@ async function handleSubmit(): Promise<void> {
 }
 
 onMounted(async () => {
-  await refreshCaptcha();
   try {
     const options = await accountApi.fetchRegistrationOptions();
     majors.value = options.majors;
@@ -215,11 +251,10 @@ onBeforeUnmount(() => {
     <section class="auth-card" aria-labelledby="register-heading">
       <div class="auth-brand">
         <el-icon><Calendar /></el-icon>
-        <strong>高校课程与选课管理系统</strong>
+        <strong>学业规划与选课决策系统</strong>
       </div>
       <div class="auth-head">
         <h1 id="register-heading">注册学生账号</h1>
-        <p>创建个人学业规划与选课辅助账号，资料后续可随时在个人中心自由修改。</p>
       </div>
 
       <el-alert
@@ -279,30 +314,10 @@ onBeforeUnmount(() => {
           />
         </el-form-item>
 
-        <el-form-item label="图形验证码（获取邮箱验证码前填写）">
-          <div class="inline-row">
-            <el-input
-              v-model="form.captchaCode"
-              placeholder="请输入右侧字符"
-              maxlength="8"
-              autocomplete="off"
-            />
-            <button
-              type="button"
-              class="captcha-img-btn"
-              :disabled="loadingCaptcha"
-              title="点击刷新验证码"
-              @click="refreshCaptcha"
-            >
-              <img v-if="captchaImage" :src="captchaImage" alt="图形验证码" />
-              <span v-else>加载中…</span>
-            </button>
-          </div>
-        </el-form-item>
-
         <el-form-item label="邮箱验证码" prop="emailCode">
           <div class="inline-row">
             <el-input
+              ref="emailCodeInputRef"
               v-model="form.emailCode"
               placeholder="6 位数字验证码"
               maxlength="6"
@@ -311,7 +326,7 @@ onBeforeUnmount(() => {
             <el-button
               :disabled="cooldown > 0 || sendingCode"
               :loading="sendingCode"
-              @click="handleSendEmailCode"
+              @click="openCaptchaDialog"
             >
               {{ cooldown > 0 ? `${cooldown}s 后重试` : '发送验证码' }}
             </el-button>
@@ -340,7 +355,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="form-grid">
-          <el-form-item label="专业（选填，用于自动匹配培养方案）">
+          <el-form-item label="专业（选填）">
             <el-select
               v-model="form.major"
               filterable
@@ -378,6 +393,51 @@ onBeforeUnmount(() => {
 
       <div class="auth-footer">已有账号？<router-link to="/login">返回登录</router-link></div>
     </section>
+
+    <el-dialog
+      v-model="captchaDialogVisible"
+      title="安全验证"
+      width="380px"
+      align-center
+      :close-on-click-modal="!sendingCode"
+      @closed="resetCaptchaDialog"
+    >
+      <p class="captcha-dialog-tip">请输入图形验证码，验证通过后将自动发送邮箱验证码。</p>
+      <el-alert
+        v-if="captchaDialogError"
+        :title="captchaDialogError"
+        type="error"
+        show-icon
+        :closable="false"
+        class="auth-alert"
+      />
+      <div class="inline-row">
+        <el-input
+          ref="captchaInputRef"
+          v-model="form.captchaCode"
+          placeholder="请输入右侧字符"
+          maxlength="8"
+          autocomplete="off"
+          @keyup.enter="confirmCaptchaAndSend"
+        />
+        <button
+          type="button"
+          class="captcha-img-btn"
+          :disabled="loadingCaptcha || sendingCode"
+          title="点击刷新验证码"
+          @click="refreshCaptcha"
+        >
+          <img v-if="captchaImage" :src="captchaImage" alt="图形验证码" />
+          <span v-else>加载中…</span>
+        </button>
+      </div>
+      <template #footer>
+        <el-button :disabled="sendingCode" @click="resetCaptchaDialog">取消</el-button>
+        <el-button type="primary" :loading="sendingCode" @click="confirmCaptchaAndSend">
+          确定
+        </el-button>
+      </template>
+    </el-dialog>
   </main>
 </template>
 
@@ -413,14 +473,14 @@ onBeforeUnmount(() => {
   font-size: 18px;
 }
 .auth-head h1 {
-  margin: 0 0 6px;
+  margin: 0 0 18px;
   font-size: 24px;
   color: var(--cms-heading-color);
 }
-.auth-head p {
-  margin: 0 0 18px;
-  font-size: 13.5px;
-  color: var(--cms-login-muted);
+.captcha-dialog-tip {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--cms-text-secondary);
 }
 .auth-alert {
   margin-bottom: 14px;

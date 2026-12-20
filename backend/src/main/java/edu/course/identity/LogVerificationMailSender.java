@@ -3,11 +3,13 @@ package edu.course.identity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
 @Component
+@ConditionalOnProperty(name = "app.mail.mode", havingValue = "log", matchIfMissing = true)
 class LogVerificationMailSender implements VerificationMailSender {
     private static final Logger log = LoggerFactory.getLogger(LogVerificationMailSender.class);
     private final String mode;

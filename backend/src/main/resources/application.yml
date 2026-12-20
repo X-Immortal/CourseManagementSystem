@@ -43,6 +43,7 @@ app:
     smtp-username: ${APP_MAIL_SMTP_USERNAME:}
     smtp-password: ${APP_MAIL_SMTP_PASSWORD:}
     smtp-starttls: ${APP_MAIL_SMTP_STARTTLS:true}
+    smtp-ssl: ${APP_MAIL_SMTP_SSL:false}
   school-sync:
     mode: ${SCHOOL_SYNC_MODE:live}
     connect-timeout-ms: ${SCHOOL_SYNC_CONNECT_TIMEOUT_MS:15000}

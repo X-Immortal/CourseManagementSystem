@@ -29,11 +29,15 @@ public interface AccountMapper extends BaseMapper<Account> {
 
     @Select(
             """
+            <script>
             SELECT EXISTS(
                 SELECT 1 FROM app_user
                 WHERE lower(email) = lower(#{email})
-                  AND (#{excludeId} IS NULL OR id <> #{excludeId})
+                <if test="excludeId != null">
+                  AND id &lt;&gt; #{excludeId}
+                </if>
             )
+            </script>
             """)
     boolean existsByEmailExcluding(
             @Param("email") String email, @Param("excludeId") Long excludeId);

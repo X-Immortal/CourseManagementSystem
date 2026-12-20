@@ -18,6 +18,7 @@ class ProblemHandler {
                     case FORBIDDEN -> HttpStatus.FORBIDDEN;
                     case CONFLICT -> HttpStatus.CONFLICT;
                     case TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS;
+                    case SERVICE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
                 };
         var detail = problem(status, exception.code(), exception.getMessage());
         if (!exception.reasons().isEmpty()) detail.setProperty("reasons", exception.reasons());

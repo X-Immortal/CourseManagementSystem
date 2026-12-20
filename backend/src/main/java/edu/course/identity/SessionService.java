@@ -42,18 +42,21 @@ class SessionService {
     private final StringRedisTemplate redis;
     private final JwtEncoder encoder;
     private final CaptchaService captcha;
+    private final TokenVersionValidator tokenVersionValidator;
 
     SessionService(
             AccountMapper accounts,
             BCryptPasswordEncoder passwords,
             StringRedisTemplate redis,
             JwtEncoder encoder,
-            CaptchaService captcha) {
+            CaptchaService captcha,
+            TokenVersionValidator tokenVersionValidator) {
         this.accounts = accounts;
         this.passwords = passwords;
         this.redis = redis;
         this.encoder = encoder;
         this.captcha = captcha;
+        this.tokenVersionValidator = tokenVersionValidator;
     }
 
     record User(
@@ -161,6 +164,7 @@ class SessionService {
         } else {
             redis.delete(setKey);
         }
+        tokenVersionValidator.evict(userId);
     }
 
     private void trackUserToken(Role role, long userId, String refreshKey) {
@@ -188,6 +192,7 @@ class SessionService {
                         .claim("role", user.role.name())
                         .claim("ver", user.currentTokenVersion())
                         .build();
+        tokenVersionValidator.cache(user);
         var token = encoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
         return new Issued(
                 new Session(

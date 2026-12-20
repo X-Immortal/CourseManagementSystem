@@ -154,12 +154,18 @@ public class CaptchaService {
         String key = emailCodeKey(scene, hash);
         redis.opsForHash().putAll(key, Map.of("code", code, "attempts", "0"));
         redis.expire(key, EMAIL_CODE_TTL);
-        mailSender.sendCode(email, scene, code, EMAIL_CODE_TTL);
+        try {
+            mailSender.sendCode(email, scene, code, EMAIL_CODE_TTL);
+        } catch (RuntimeException ex) {
+            redis.delete(List.of(cooldownKey, key));
+            redis.opsForValue().decrement(dailyKey);
+            throw ex;
+        }
         return new EmailCodeDispatch(
                 true,
                 EMAIL_COOLDOWN_TTL.toSeconds(),
                 EMAIL_CODE_TTL.toSeconds(),
-                exposeDevCode ? code : null);
+                exposeDevCode && !mailSender.isExternalDelivery() ? code : null);
     }
 
     public void verifyEmailCode(
