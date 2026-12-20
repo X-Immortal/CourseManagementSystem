@@ -1,14 +1,14 @@
 # 账号系统完善设计文档
 
 > 版本：v1.1（已确认决策） · 2026-12-17
-> 适用范围：高校课程与选课管理系统（后端 `identity` 模块、PostgreSQL / Redis、三端共享 `@cms/shared` 与教务管理端 `admin`）
-> 文档定位：作为账号注册、图形与邮箱验证码、登录安全增强、个人信息维护、密码找回与教务账号治理的设计依据。已整合团队确认的产品策略，可直接指导分阶段编码实施。
+> 适用范围：学业规划与选课决策辅助系统（后端 `identity` 模块、PostgreSQL / Redis、双端共享 `@cms/shared` 与系统管理端 `admin`）
+> 文档定位：作为账号注册、图形与邮箱验证码、登录安全增强、个人信息维护、密码找回与管理员账号治理的设计依据。已整合团队确认的产品策略，可直接指导分阶段编码实施。
 
 ---
 
 ## 1. 背景与现状缺口
 
-当前系统的身份认证由 `backend/src/main/java/edu/course/identity` 与 `frontend/packages/shared` 承载，已具备三端独立登录（`POST /auth/{portal}/login`）、HttpOnly Cookie 刷新令牌轮换（`POST /auth/{portal}/refresh`）及登出（`POST /auth/{portal}/logout`）。但对照完整的账号生命周期，存在以下缺口：
+当前系统的身份认证由 `backend/src/main/java/edu/course/identity` 与 `frontend/packages/shared` 承载，已具备双端独立登录（`POST /auth/{portal}/login`）、HttpOnly Cookie 刷新令牌轮换（`POST /auth/{portal}/refresh`）及登出（`POST /auth/{portal}/logout`）。但对照完整的账号生命周期，存在以下缺口：
 
 | 维度 | 当前实现 | 主要缺口 |
 | --- | --- | --- |
@@ -16,15 +16,15 @@
 | **账号注册** | 无注册接口，仅依赖 `seed.sql` 预置脱敏账号 | 新学生无法自助创建账号体验选课或隔离同步个人教务数据 |
 | **登录安全** | 无失败计数与限流；无账号状态拦截；无登出全部设备能力 | 缺少防暴力破解机制；改密或禁用账号后，已有刷新令牌不会即时失效 |
 | **个人信息与密码** | 登录后顶部仅展示 `displayName` 与「退出」按钮 | 无法查看/修改个人资料，无法自助修改密码，无最近登录与安全信息展示 |
-| **教务账号治理** | 管理端无账号管理页面与接口 | 教务无法创建教师/教务/学生账号、调整学籍属性、禁用账号或重置忘记的密码 |
+| **管理员账号治理** | 管理端无账号管理页面与接口 | 管理员无法创建管理员/学生账号、调整学籍属性、禁用账号或重置忘记的密码 |
 
 ---
 
 ## 2. 设计原则与边界
 
 1. **角色权限最小化与入口隔离**：
-   - 仅**学生端（`STUDENT`）开放自助注册**；教师（`TEACHER`）与教务管理员（`ADMIN`）涉及开课、成绩录入与全校规则管理，严禁公开自助注册，统一由教务管理员在管理端创建。
-   - 保持现有三端独立入口（`/student/`、`/teacher/`、`/admin/`）与按角色隔离的 Refresh Cookie 路径（`/api/auth/{portal}`）。
+   - 仅**学生端（`STUDENT`）开放自助注册**；系统管理员（`ADMIN`）涉及平台数据与规则管理，严禁公开自助注册，统一由管理员在管理端创建。
+   - 保持现有双端独立入口（`/student/`、`/admin/`）与按角色隔离的 Refresh Cookie 路径（`/api/auth/{portal}`）。
 2. **个人规划账号定位，资料全面自助可编辑**：
    - 本系统定位为学业规划、课表试排与选课决策辅助平台（正式选课仍在学校官方平台完成），账号不再与固定学籍强绑定。
    - 因此**允许用户自助修改姓名/昵称（`display_name`）、专业（`major`）、入学年份（`entry_year`）、院系、邮箱与手机号**。当用户变更 `major` 或 `entry_year` 时，支持自动（或按选项）重新匹配切换对应培养方案版本，方便跨专业试算或转专业规划。
@@ -42,24 +42,24 @@
 
 ## 3. 角色功能矩阵与字段编辑策略
 
-### 3.1 三端能力矩阵
+### 3.1 双端能力矩阵
 
-| 功能模块 | 学生（`STUDENT`） | 教师（`TEACHER`） | 教务管理员（`ADMIN`） |
-| --- | --- | --- | --- |
-| **自助注册** | 完全开放（`/student/register`，需图形+邮箱验证码） | 不开放 | 不开放 |
-| **登录 / 刷新 / 登出** | 支持（含失败锁定与状态校验） | 支持（含失败锁定与状态校验） | 支持（含失败锁定与状态校验） |
-| **退出其他设备** | 支持 | 支持 | 支持 |
-| **查看 / 修改个人资料** | 支持（含姓名、专业、年级、联系方式等） | 支持 | 支持 |
-| **自助修改密码** | 支持 | 支持 | 支持 |
-| **忘记密码（自助找回）** | 支持（图形+邮箱验证码重置） | 支持（已绑定邮箱时）或管理员重置 | 支持（已绑定邮箱时）或管理员重置 |
-| **全校账号管理** | 无 | 无 | 支持（检索、新建、编辑、启停、重置密码） |
+| 功能模块 | 学生（`STUDENT`） | 系统管理员（`ADMIN`） |
+| --- | --- | --- |
+| **自助注册** | 完全开放（`/student/register`，需图形+邮箱验证码） | 不开放 |
+| **登录 / 刷新 / 登出** | 支持（含失败锁定与状态校验） | 支持（含失败锁定与状态校验） |
+| **退出其他设备** | 支持 | 支持 |
+| **查看 / 修改个人资料** | 支持（含姓名、专业、年级、联系方式等） | 支持 |
+| **自助修改密码** | 支持 | 支持 |
+| **忘记密码（自助找回）** | 支持（图形+邮箱验证码重置） | 支持（已绑定邮箱时）或管理员重置 |
+| **平台账号管理** | 无 | 支持（检索、新建、编辑、启停、重置密码） |
 
 ### 3.2 字段可编辑性边界
 
-| 字段 | 含义 | 自助注册 | 本人修改 | 教务管理员修改 | 说明 |
+| 字段 | 含义 | 自助注册 | 本人修改 | 管理员修改 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| `username` | 登录账号（用户名/学工号） | 必填（唯一） | 不可改 | 不可改 | 全局唯一标识，创建后固化 |
-| `role` | 角色（`STUDENT`/`TEACHER`/`ADMIN`） | 固定 `STUDENT` | 不可改 | 不可改 | 防止角色越权或破坏教学班/成绩外键语义 |
+| `username` | 登录账号（用户名/学号） | 必填（唯一） | 不可改 | 不可改 | 全局唯一标识，创建后固化 |
+| `role` | 角色（`STUDENT`/`ADMIN`） | 固定 `STUDENT` | 不可改 | 不可改 | 防止角色越权或破坏关联外键语义 |
 | `display_name` | 展示姓名 / 昵称 | 必填 | **可改** | 可改 | 1–50 字符，修改后前端顶栏即时更新 |
 | `email` | 联系邮箱 | **必填**（需验证码核验） | **可改**（换绑需验证码） | 可改 | 格式校验；非空时全局唯一（不区分大小写） |
 | `phone` | 联系手机号 | 可选 | **可改** | 可改 | 11 位中国大陆手机号或标准格式校验 |
@@ -86,7 +86,7 @@ CREATE TABLE app_user (
     username text NOT NULL UNIQUE,
     password_hash text NOT NULL,
     display_name text NOT NULL,
-    role text NOT NULL CHECK (role IN ('STUDENT','TEACHER','ADMIN')),
+    role text NOT NULL CHECK (role IN ('STUDENT','ADMIN')),
     status text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE','DISABLED')),
     major text,
     entry_year integer CHECK (entry_year IS NULL OR entry_year BETWEEN 1990 AND 2100),
@@ -106,7 +106,7 @@ CREATE UNIQUE INDEX app_user_email_uq
     ON app_user (lower(email))
     WHERE email IS NOT NULL AND btrim(email) <> '';
 
--- 教务端按角色/状态筛选检索索引
+-- 管理端按角色/状态筛选检索索引
 CREATE INDEX app_user_role_status_idx
     ON app_user (role, status, id DESC);
 ```
@@ -141,10 +141,10 @@ CREATE INDEX app_user_role_status_idx
 - `CHANGE_PASSWORD`：用户自助修改密码
 - `RESET_PASSWORD_BY_EMAIL`：用户通过邮箱验证码自助找回密码
 - `REVOKE_SESSIONS`：用户主动退出全部设备
-- `ADMIN_CREATE_ACCOUNT`：教务管理员创建账号
-- `ADMIN_UPDATE_ACCOUNT`：教务管理员编辑账号信息
-- `ADMIN_RESET_PASSWORD`：教务管理员重置账号密码
-- `ADMIN_TOGGLE_ACCOUNT_STATUS`：教务管理员启用或禁用账号
+- `ADMIN_CREATE_ACCOUNT`：管理员创建账号
+- `ADMIN_UPDATE_ACCOUNT`：管理员编辑账号信息
+- `ADMIN_RESET_PASSWORD`：管理员重置账号密码
+- `ADMIN_TOGGLE_ACCOUNT_STATUS`：管理员启用或禁用账号
 
 ---
 
@@ -224,7 +224,7 @@ sequenceDiagram
 3. **凭据与状态核验**：
    - 查询 `app_user`（按 `username` 与 `role`，可选支持以已绑定 `email` 登录同一角色入口）。
    - 若用户不存在或密码不匹配：递增 `course:auth:fail:{ROLE}:{username}`（15 分钟窗口）；达到 5 次写入锁定键；统一返回 `401 UNAUTHENTICATED`（提示「请核对账号、密码和登录入口」，响应中可附 `captchaRequired: true` 供前端在 ≥3 次后展示验证码）。
-   - 若 `status == DISABLED`：拒绝登录，返回 `403 FORBIDDEN`（提示「该账号已被停用，请联系教务管理员」）。
+   - 若 `status == DISABLED`：拒绝登录，返回 `403 FORBIDDEN`（提示「该账号已被停用，请联系管理员」）。
 4. **成功签发**：
    - 清除失败计数键；
    - 更新 `app_user.last_login_at = now()`；
@@ -249,17 +249,17 @@ sequenceDiagram
   - 步骤 2：提交 `{ email, emailCode, newPassword }`；校验验证码通过后，定位该入口角色下对应邮箱的活跃账号，更新 `password_hash`、`password_changed_at = now()`、`must_change_password = false`、`token_version = token_version + 1`，清除登录失败锁定键，并写入 `RESET_PASSWORD_BY_EMAIL` 审计日志。
   - 重置完成后引导用户返回登录页使用新密码登录。
 
-### 5.5 教务端账号管理与管理员兜底重置
+### 5.5 管理端账号管理与管理员兜底重置
 
 - **创建账号（`POST /admin/accounts`）**：
-  - 管理员选择角色（`STUDENT` / `TEACHER` / `ADMIN`），填写 `username`、`displayName`、可选院系/专业/年级/联系方式。
+  - 管理员选择角色（`STUDENT` / `ADMIN`），填写 `username`、`displayName`、可选院系/专业/年级/联系方式。
   - 密码支持「管理员指定」或「系统自动生成 12 位随机强密码」两种方式；默认置 `must_change_password = true`，接口响应仅在本次创建时一次性返回明文初始密码（服务端永不落盘明文）。
   - 若创建学生账号且指定了 `major` 与 `entryYear`，自动尝试匹配绑定培养方案。
 - **编辑账号（`PATCH /admin/accounts/{id}`）**：
   - 支持修改 `displayName`、`department`、`email`、`phone`；对学生账号支持修改 `major`、`entryYear`（可选参数 `rebindProgram: boolean`，为 `true` 时尝试按新专业/年级重绑培养方案）。
 - **启用 / 禁用账号（`POST /admin/accounts/{id}/status`）**：
   - 禁止管理员禁用自己；
-  - 若目标为 `ADMIN` 且欲禁用，在事务中锁表/加锁统计活跃管理员数量，若仅剩 1 个活跃管理员则拒绝并返回 `409 CONFLICT`（`至少需保留一名活跃教务管理员`）；
+  - 若目标为 `ADMIN` 且欲禁用，在事务中锁表/加锁统计活跃管理员数量，若仅剩 1 个活跃管理员则拒绝并返回 `409 CONFLICT`（`至少需保留一名活跃管理员`）；
   - 禁用时同时执行 `token_version = token_version + 1`，强制对方所有设备下线。
 - **重置密码（`POST /admin/accounts/{id}/reset-password`）**：
   - 生成一次性随机临时密码（或使用管理员输入的新密码），置 `must_change_password = true`、`token_version = token_version + 1`，清除该账号的登录失败锁定键，并在本次响应中一次性返回临时密码供管理员线下通知用户。
@@ -287,12 +287,12 @@ sequenceDiagram
 | **个人账号** | `POST /account/email` | 任意已登录角色 | 通过当前密码与新邮箱验证码换绑邮箱 |
 | **个人账号** | `POST /auth/{portal}/password` | 任意已登录角色 | 修改本人密码并轮换当前会话（写新 Refresh Cookie） |
 | **个人账号** | `POST /auth/{portal}/revoke-others` | 任意已登录角色 | 退出除当前设备外的其他所有会话（写新 Refresh Cookie） |
-| **教务管理** | `GET /admin/accounts` | `ROLE_ADMIN` | 分页检索账号（`role`, `status`, `keyword`, `major`, `entryYear`, `page`, `size`） |
-| **教务管理** | `GET /admin/accounts/{id}` | `ROLE_ADMIN` | 查看单个账号详情 |
-| **教务管理** | `POST /admin/accounts` | `ROLE_ADMIN` | 新建账号（一次性返回初始密码） |
-| **教务管理** | `PATCH /admin/accounts/{id}` | `ROLE_ADMIN` | 编辑账号资料与学籍属性 |
-| **教务管理** | `POST /admin/accounts/{id}/status` | `ROLE_ADMIN` | 启用或禁用账号 |
-| **教务管理** | `POST /admin/accounts/{id}/reset-password` | `ROLE_ADMIN` | 管理员兜底重置账号密码（一次性返回临时密码） |
+| **后台管理** | `GET /admin/accounts` | `ROLE_ADMIN` | 分页检索账号（`role`, `status`, `keyword`, `major`, `entryYear`, `page`, `size`） |
+| **后台管理** | `GET /admin/accounts/{id}` | `ROLE_ADMIN` | 查看单个账号详情 |
+| **后台管理** | `POST /admin/accounts` | `ROLE_ADMIN` | 新建账号（一次性返回初始密码） |
+| **后台管理** | `PATCH /admin/accounts/{id}` | `ROLE_ADMIN` | 编辑账号资料与学籍属性 |
+| **后台管理** | `POST /admin/accounts/{id}/status` | `ROLE_ADMIN` | 启用或禁用账号 |
+| **后台管理** | `POST /admin/accounts/{id}/reset-password` | `ROLE_ADMIN` | 管理员兜底重置账号密码（一次性返回临时密码） |
 
 ### 6.2 关键数据结构示例
 
@@ -335,24 +335,24 @@ sequenceDiagram
 **3. 后端安全配置调整（`SecurityConfiguration.java`）**
 - 显式将 `/auth/*/password` 与 `/auth/*/revoke-others` 配置在 `/auth/**` 之前并设为 `.authenticated()`，这样既要求有效 JWT，又能直接读写 `/api/auth/{portal}` 路径下的 `course_refresh` Cookie，无需放宽 Cookie Path。
 - `/auth/captcha`、`/auth/email-code`、`/auth/student/register`、`/auth/student/registration-options`、`/auth/*/password/reset` 放行公开访问，同时全部要求请求头 `X-Requested-With=CourseManagementSystem` 并经过限流与验证码校验。
-- `/account/**` 沿用 `.anyRequest().authenticated()`，三端已登录用户均可访问本人资料。
+- `/account/**` 沿用 `.anyRequest().authenticated()`，双端已登录用户均可访问本人资料。
 
 ---
 
 ## 7. 前端交互与页面设计
 
-### 7.1 三端登录、注册与忘记密码页（`@cms/shared`）
+### 7.1 双端登录、注册与忘记密码页（`@cms/shared`）
 
 - **`PortalLoginView.vue`**：
   - 保持现有双栏视觉布局与角色切换导航。
   - 密码输入框下方提供「忘记密码？」链接（跳转 `/forgot-password`）；当登录接口返回 `captchaRequired: true`（连续失败 ≥ 3 次）时，动态展示图形验证码输入框（支持点击图片刷新）。
-  - 当 `portal.key === 'student'` 时，在登录按钮下方提供「还没有账号？立即注册」链接，跳转至 `/register`；教师端与管理端保留「账号由教务管理员统一分配」说明。
+  - 当 `portal.key === 'student'` 时，在登录按钮下方提供「还没有账号？立即注册」链接，跳转至 `/register`；管理端保留「账号由系统管理员统一分配」说明。
   - 保留「演示账号 / 填入样例」卡片，不破坏现有演示与自动化验收体验。
 - **`PortalRegisterView.vue`（新增，挂载于学生端 `/register`）**：
   - 与 `PortalLoginView` 共享同一套双栏布局。
   - 表单项：用户名、姓名/昵称、邮箱、图形验证码（点击刷新）+ 「发送邮箱验证码」按钮（带 60 秒倒计时）、6 位邮箱验证码、密码、确认密码（带实时强度提示）、可选专业与入学年份（来自 `registration-options`，支持下拉或手输）、可选手机号。
   - 表单内嵌隐藏蜜罐字段防简单爬虫；提交成功后自动写入 `authStore` 会话并跳转至学生端首页（`/workspace`）。
-- **`PortalForgotPasswordView.vue`（新增，三端共享，挂载 `/forgot-password`）**：
+- **`PortalForgotPasswordView.vue`（新增，双端共享，挂载 `/forgot-password`）**：
   - 两步式或单页分步表单：输入邮箱 + 图形验证码 -> 获取 6 位邮箱验证码（60 秒倒计时） -> 输入新密码与确认密码 -> 提交重置并引导返回登录页。
 
 ### 7.2 顶部导航与个人中心（`@cms/shared`）
@@ -361,24 +361,27 @@ sequenceDiagram
   - 将右上角 `.account` 区域升级为 `el-dropdown` 下拉菜单：显示用户姓名（可带首字头像圆标），点击展开：
     - 账号名与角色标签（只读头部）
     - 「个人资料」→ 跳转 `/account`
-    - 「修改密码」→ 跳转 `/account?tab=security`
+    - 「修改密码与安全」→ 跳转 `/account?tab=security`
+    - 「操作记录」（仅学生端）→ 跳转 `/account?tab=activity`
     - 分割线 + 「退出登录」
   - 若 `authStore.user.mustChangePassword === true`，在顶栏下方展示醒目提醒条（或在路由守卫中强制引导至 `/account?tab=security&force=1`），完成改密后自动解除限制。
-- **`AccountSettingsView.vue`（新增，通过 `createPortalRouter` 自动注入三端 `/account` 路由）**：
+- **`AccountSettingsView.vue`（新增，通过 `createPortalRouter` 自动注入双端 `/account` 路由）**：
   - **基本资料页签**：展示只读字段（账号、角色、状态、创建时间）与可编辑表单（姓名/昵称、院系、手机号；学生端支持随时修改专业与入学年份，并附「同时自动匹配对应培养方案」开关）。保存成功后同步更新 `authStore.user.displayName`。
   - **邮箱换绑区块**：展示当前绑定邮箱，点击「更换邮箱」展开验证码校验表单（图形验证码 + 新邮箱验证码 + 当前密码）。
   - **安全与密码页签**：
     - 展示上次登录时间、上次改密时间；
     - 修改密码表单（当前密码、新密码、确认新密码，前端做实时复杂度与一致性校验）；
     - 「退出其他设备」操作按钮（带二次确认弹窗）。
+  - **操作记录页签（仅学生端）**：
+    - 收拢原学生端一级导航的「操作记录」至此，仅展示简洁的本人操作记录列表（操作时间、操作、课程及班号、说明）与基础分页，不堆叠管理端筛选条件。
 
-### 7.3 教务管理端账号管理页（`frontend/apps/admin`）
+### 7.3 管理端账号管理页（`frontend/apps/admin`）
 
 - 在 `frontend/apps/admin/src/main.ts` 导航栏新增「账号管理」（`/accounts`）。
 - **`AccountsView.vue`**：
-  - **顶部筛选栏**：角色筛选（全部/学生/教师/教务）、状态筛选（全部/正常/已停用）、关键词搜索（账号/姓名/邮箱/专业）、新建账号按钮。
+  - **顶部筛选栏**：角色筛选（全部/学生/管理员）、状态筛选（全部/正常/已停用）、关键词搜索（账号/姓名/邮箱/专业）、新建账号按钮。
   - **账号列表表格**：账号、姓名、角色标签、院系/专业与年级、联系方式、状态标签、最近登录时间、操作列（编辑、重置密码、停用/启用）。
-  - **新建 / 编辑抽屉**：根据所选角色动态展示对应字段（学生显示专业与年级，教师/教务显示所属院系）。
+  - **新建 / 编辑抽屉**：根据所选角色动态展示对应字段（学生显示专业与年级，管理员显示所属院系）。
   - **初始密码 / 重置密码弹窗**：仅展示一次明文密码，提供「一键复制」按钮与安全提示（关闭后不可再次查看）。
 
 ---
@@ -402,18 +405,18 @@ sequenceDiagram
 
 | 阶段 | 范围 | 交付与验证要点 |
 | --- | --- | --- |
-| **Phase 1：底座、验证码与自助闭环** | 1. 扩展 `01-accounts.sql` 与 `Account` 实体<br>2. 图形验证码 + 邮箱验证码 + IP/冷却限流 + 可插拔邮件发送<br>3. 登录安全加固（状态检查、失败≥3次出图形码、5次锁定、`token_version` 校验）<br>4. 学生自助注册 + 忘记密码自助找回<br>5. 三端共享个人中心（资料自由编辑、换绑邮箱、自助改密、退出其他设备） | 后端单测（密码策略、验证码消费与限流、状态拦截）+ 集成测试（注册验证码闭环、找回密码、改密后旧 refresh token 失效）；前端单测与三端浏览器验收 |
-| **Phase 2：教务账号治理** | 1. `AdminAccountController` 与管理端 `AccountsView`<br>2. 新建/编辑/启停/管理员兜底重置密码全链路<br>3. `must_change_password` 首次改密强制引导<br>4. 导出更新 `docs/openapi.yaml` 与 `docs/srs.md` | 集成测试（防禁用最后一个管理员、禁用即时踢下线、重置密码强制改密）；更新 OpenAPI 契约与文档 |
+| **Phase 1：底座、验证码与自助闭环** | 1. 扩展 `01-accounts.sql` 与 `Account` 实体<br>2. 图形验证码 + 邮箱验证码 + IP/冷却限流 + 可插拔邮件发送<br>3. 登录安全加固（状态检查、失败≥3次出图形码、5次锁定、`token_version` 校验）<br>4. 学生自助注册 + 忘记密码自助找回<br>5. 双端共享个人中心（资料自由编辑、换绑邮箱、自助改密、退出其他设备） | 后端单测（密码策略、验证码消费与限流、状态拦截）+ 集成测试（注册验证码闭环、找回密码、改密后旧 refresh token 失效）；前端单测与双端浏览器验收 |
+| **Phase 2：管理端账号治理** | 1. `AdminAccountController` 与管理端 `AccountsView`<br>2. 新建/编辑/启停/管理员兜底重置密码全链路<br>3. `must_change_password` 首次改密强制引导<br>4. 导出更新 `docs/openapi.yaml` 与 `docs/srs.md` | 集成测试（防禁用最后一个管理员、禁用即时踢下线、重置密码强制改密）；更新 OpenAPI 契约与文档 |
 
 ---
 
 ## 9. 验收场景清单
 
 1. **学生自助注册与验证码防刷**：新学生在 `/student/register` 填写图形验证码并获取邮箱验证码，完成注册并选择「软件工程 / 2024 级」，自动进入选课工作区且培养进度页关联对应培养方案；60 秒内重复发码或重复使用已消费图形码被拒绝；重复用户名/邮箱返回 `409`。
-2. **登录防爆破与停用拦截**：连续 3 次输错密码后前端自动弹出图形验证码；连续 5 次输错触发 15 分钟锁定并提示冷却时间；教务禁用某账号后，该账号无法登录，且其已有浏览器会话在刷新时立即失效退回登录页。
-3. **个人资料自由修改与换绑邮箱**：三端用户可在 `/account` 自由修改姓名/昵称、专业、入学年份、院系与手机号，顶部导航姓名即时更新，学生修改专业/年级后可同步切换培养方案；更换邮箱需核验新邮箱验证码与当前密码。
+2. **登录防爆破与停用拦截**：连续 3 次输错密码后前端自动弹出图形验证码；连续 5 次输错触发 15 分钟锁定并提示冷却时间；管理员禁用某账号后，该账号无法登录，且其已有浏览器会话在刷新时立即失效退回登录页。
+3. **个人资料自由修改与换绑邮箱**：双端用户可在 `/account` 自由修改姓名/昵称、专业、入学年份、院系与手机号，顶部导航姓名即时更新，学生修改专业/年级后可同步切换培养方案；更换邮箱需核验新邮箱验证码与当前密码。
 4. **改密、忘记密码与多端会话吊销**：用户在设备 A 修改密码后，设备 A 保持登录态无需重登，设备 B 的旧刷新令牌失效；忘记密码时通过 `/forgot-password` 凭图形验证码 + 邮箱验证码重置密码，旧会话全部吊销且登录锁定清除。
-5. **教务账号治理闭环**：管理员新建教师账号并获取一次性初始密码 -> 教师首次登录被引导先修改密码 -> 管理员兜底重置密码并停用/重新启用测试账号 -> 尝试停用唯一活跃管理员被拒绝 -> 所有操作在「操作记录」中可追溯。
+5. **管理员账号治理闭环**：管理员新建学生或管理员账号并获取一次性初始密码 -> 首次登录被引导先修改密码 -> 管理员兜底重置密码并停用/重新启用测试账号 -> 尝试停用唯一活跃管理员被拒绝 -> 所有操作在「操作日志」中可追溯。
 
 ---
 
