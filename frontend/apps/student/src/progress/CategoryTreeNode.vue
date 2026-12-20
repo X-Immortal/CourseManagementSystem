@@ -18,6 +18,8 @@ const props = defineProps<{
   node: CategoryTreeItem;
   termId: number | null;
   collapsedIds: Set<number>;
+  focusedCategoryId?: number | null;
+  focusedCourseId?: number | null;
 }>();
 
 const emit = defineEmits<{
@@ -31,6 +33,13 @@ const isSatisfied = computed(
   () => c.value.status === 'SATISFIED' || c.value.status === 'ALTERNATIVE_NOT_NEEDED',
 );
 const isCollapsed = computed(() => props.collapsedIds.has(c.value.id));
+const isFocused = computed(() => props.focusedCategoryId === c.value.id);
+const shouldOpenCourseList = computed(
+  () =>
+    isFocused.value &&
+    props.focusedCourseId != null &&
+    c.value.courses.some((line) => line.courseId === props.focusedCourseId),
+);
 
 const hasBodyContent = computed(
   () =>
@@ -106,12 +115,13 @@ function courseStatus(line: CourseLine) {
 
 <template>
   <article
+    :id="`progress-cat-${c.id}`"
     class="category-card tree-node"
     :class="[
       c.requirementLevel.toLowerCase(),
       c.status.toLowerCase(),
       c.depth === 0 ? 'is-root' : 'is-child',
-      { 'has-children': hasChildren, 'is-collapsed': isCollapsed },
+      { 'has-children': hasChildren, 'is-collapsed': isCollapsed, 'is-focused': isFocused },
     ]"
   >
     <header
@@ -150,6 +160,7 @@ function courseStatus(line: CourseLine) {
           <el-tag v-if="c.choiceMode === 'CHOOSE_K'" size="small" effect="plain">
             任选 {{ c.minSubgroups }} 项
           </el-tag>
+          <el-tag v-if="isFocused" size="small" type="primary" effect="light">当前定位</el-tag>
           <span v-if="hasChildren" class="child-summary">
             {{ node.children.length }} 子项<template v-if="node.incompleteDescendants">
               · {{ node.incompleteDescendants }} 未完成</template
@@ -202,7 +213,12 @@ function courseStatus(line: CourseLine) {
 
       <section v-if="c.studyingRequired.length" class="study-box">
         <h4>本学期已在修</h4>
-        <div v-for="line in c.studyingRequired" :key="line.courseId" class="gap-line">
+        <div
+          v-for="line in c.studyingRequired"
+          :key="line.courseId"
+          class="gap-line"
+          :class="{ 'is-focused-course': isFocused && focusedCourseId === line.courseId }"
+        >
           <strong>{{ line.name }}</strong>
           <span class="muted cms-mono">{{ line.code }}</span>
           <span class="muted">{{ line.classCode || '—' }}班 · {{ line.source || '自选' }}</span>
@@ -235,7 +251,7 @@ function courseStatus(line: CourseLine) {
         尚缺 {{ deficitText }}，可点上方“查找本类别教学班”选修。
       </p>
 
-      <details v-if="c.courses.length" class="course-list">
+      <details v-if="c.courses.length" class="course-list" :open="shouldOpenCourseList">
         <summary>课程清单（{{ c.courses.length }} 门 · 课程池 {{ c.poolCredits }} 学分）</summary>
         <table>
           <thead>
@@ -249,7 +265,11 @@ function courseStatus(line: CourseLine) {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="line in c.courses" :key="line.courseId">
+            <tr
+              v-for="line in c.courses"
+              :key="line.courseId"
+              :class="{ 'is-focused-course': isFocused && focusedCourseId === line.courseId }"
+            >
               <td>{{ line.code }} · {{ line.name }}</td>
               <td>{{ line.required ? '必选' : '可选' }}</td>
               <td>{{ courseStatus(line) }}</td>
@@ -268,6 +288,8 @@ function courseStatus(line: CourseLine) {
           :node="child"
           :term-id="termId"
           :collapsed-ids="collapsedIds"
+          :focused-category-id="focusedCategoryId"
+          :focused-course-id="focusedCourseId"
           @toggle="emit('toggle', $event)"
           @drill="emit('drill', $event)"
         />
@@ -277,6 +299,31 @@ function courseStatus(line: CourseLine) {
 </template>
 
 <style scoped>
+.tree-node {
+  scroll-margin-top: 84px;
+}
+.tree-node.is-focused {
+  border-color: var(--cms-primary);
+  box-shadow: 0 0 0 2px rgba(9, 105, 96, 0.18);
+  animation: cat-focus-pulse 1.4s ease-out;
+}
+@keyframes cat-focus-pulse {
+  0% {
+    box-shadow: 0 0 0 5px rgba(9, 105, 96, 0.32);
+  }
+  100% {
+    box-shadow: 0 0 0 2px rgba(9, 105, 96, 0.18);
+  }
+}
+.gap-line.is-focused-course {
+  background: rgba(9, 105, 96, 0.1);
+  border-radius: 4px;
+  padding: 2px 6px;
+  margin: 0 -6px;
+}
+.course-list tr.is-focused-course {
+  background: rgba(9, 105, 96, 0.1);
+}
 .tree-node.is-root {
   background: var(--cms-bg-surface);
   border: 1px solid var(--cms-border-color);

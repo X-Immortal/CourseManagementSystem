@@ -5,6 +5,7 @@ import {
   ElCard,
   ElDescriptions,
   ElDescriptionsItem,
+  ElDialog,
   ElForm,
   ElFormItem,
   ElInput,
@@ -14,18 +15,27 @@ import {
   ElSelect,
   ElSwitch,
   ElTabPane,
+  ElTable,
+  ElTableColumn,
   ElTabs,
   ElTag,
   type FormInstance,
   type FormRules,
+  type InputInstance,
 } from 'element-plus';
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { createAccountApi } from '../account/api';
 import { ROLE_LABELS } from '../config/portals';
 import { toApiClientError } from '../http/client';
 import type { PortalAuthModule } from '../stores/auth';
 import type { AccountProfile } from '../types/auth';
+import {
+  activityLabels,
+  listActivities,
+  type Activity,
+  type ActivityAction,
+} from '../workspace/activities';
 
 const props = defineProps<{
   authModule: PortalAuthModule;
@@ -37,9 +47,15 @@ const authStore = props.authModule.useAuthStore();
 const portal = props.authModule.portalDescriptor;
 const accountApi = createAccountApi(props.authModule.apiClient, portal.key);
 
-const activeTab = ref<'profile' | 'security'>(
-  route.query.tab === 'security' ? 'security' : 'profile',
-);
+type AccountTab = 'profile' | 'security' | 'activity';
+
+function resolveTab(tab: unknown): AccountTab {
+  if (tab === 'security') return 'security';
+  if (tab === 'activity' && portal.key === 'student') return 'activity';
+  return 'profile';
+}
+
+const activeTab = ref<AccountTab>(resolveTab(route.query.tab));
 const loading = ref(false);
 const savingProfile = ref(false);
 const savingPassword = ref(false);
@@ -48,6 +64,15 @@ const profile = ref<AccountProfile | null>(null);
 const loadError = ref<string | null>(null);
 const majors = ref<string[]>([]);
 const entryYears = ref<number[]>([]);
+
+// 学生端个人操作记录（简洁列表）
+const activityEntries = ref<Activity[]>([]);
+const activityPage = ref(0);
+const activityHasMore = ref(false);
+const activityLoading = ref(false);
+const activityLoaded = ref(false);
+const activityError = ref<string | null>(null);
+let activityRequestSeq = 0;
 
 const profileFormRef = ref<FormInstance>();
 const profileForm = reactive({
@@ -68,6 +93,8 @@ const profileRules: FormRules<typeof profileForm> = {
 
 // 邮箱换绑
 const showEmailForm = ref(false);
+const captchaDialogVisible = ref(false);
+const captchaDialogError = ref<string | null>(null);
 const savingEmail = ref(false);
 const sendingEmailCode = ref(false);
 const loadingCaptcha = ref(false);
@@ -77,6 +104,8 @@ const cooldown = ref(0);
 const emailInfo = ref<string | null>(null);
 const emailError = ref<string | null>(null);
 const emailFormRef = ref<FormInstance>();
+const emailCodeInputRef = ref<InputInstance>();
+const captchaInputRef = ref<InputInstance>();
 let cooldownTimer: ReturnType<typeof setInterval> | null = null;
 
 const emailForm = reactive({
@@ -145,11 +174,50 @@ const forcePasswordNotice = computed(() =>
 watch(
   () => route.query.tab,
   (tab) => {
-    if (tab === 'security' || tab === 'profile') {
-      activeTab.value = tab;
-    }
+    activeTab.value = resolveTab(tab);
   },
 );
+
+watch(activeTab, (tab) => {
+  if (route.query.tab !== tab) {
+    void router.replace({ query: { ...route.query, tab } });
+  }
+  if (tab === 'activity' && portal.key === 'student' && !activityLoaded.value) {
+    void loadActivities();
+  }
+});
+
+watch(activityPage, () => {
+  if (activeTab.value === 'activity' && portal.key === 'student') {
+    void loadActivities();
+  }
+});
+
+async function loadActivities(): Promise<void> {
+  const seq = ++activityRequestSeq;
+  activityLoading.value = true;
+  activityError.value = null;
+  try {
+    const data = await listActivities(props.authModule.apiClient, {
+      termId: null,
+      page: activityPage.value,
+      search: '',
+    });
+    if (seq === activityRequestSeq) {
+      activityEntries.value = data.entries;
+      activityHasMore.value = data.hasMore;
+      activityLoaded.value = true;
+    }
+  } catch (error) {
+    if (seq === activityRequestSeq) {
+      activityError.value = toApiClientError(error).message;
+    }
+  } finally {
+    if (seq === activityRequestSeq) {
+      activityLoading.value = false;
+    }
+  }
+}
 
 function formatTime(iso: string | null | undefined): string {
   if (!iso) return '暂无记录';
@@ -216,11 +284,21 @@ async function refreshCaptcha(): Promise<void> {
     captchaId.value = res.captchaId;
     captchaImage.value = res.imageDataUrl;
     emailForm.captchaCode = '';
+    await nextTick();
+    captchaInputRef.value?.focus();
   } catch (error) {
-    emailError.value = toApiClientError(error).message;
+    captchaDialogError.value = toApiClientError(error).message;
   } finally {
     loadingCaptcha.value = false;
   }
+}
+
+function resetCaptchaDialog(): void {
+  captchaDialogVisible.value = false;
+  captchaDialogError.value = null;
+  captchaId.value = '';
+  captchaImage.value = '';
+  emailForm.captchaCode = '';
 }
 
 function openEmailForm(): void {
@@ -230,7 +308,12 @@ function openEmailForm(): void {
   emailForm.newEmail = '';
   emailForm.emailCode = '';
   emailForm.currentPassword = '';
-  void refreshCaptcha();
+  resetCaptchaDialog();
+}
+
+function closeEmailForm(): void {
+  showEmailForm.value = false;
+  resetCaptchaDialog();
 }
 
 function startCooldown(seconds: number): void {
@@ -249,15 +332,28 @@ function startCooldown(seconds: number): void {
   }, 1000);
 }
 
-async function handleSendEmailCode(): Promise<void> {
+async function openCaptchaDialog(): Promise<void> {
   emailError.value = null;
   emailInfo.value = null;
   if (!emailForm.newEmail.trim()) {
     emailError.value = '请先输入新邮箱地址';
     return;
   }
+  const emailValid = await emailFormRef.value
+    ?.validateField('newEmail')
+    .then(() => true)
+    .catch(() => false);
+  if (emailValid === false) return;
+
+  captchaDialogError.value = null;
+  captchaDialogVisible.value = true;
+  await refreshCaptcha();
+}
+
+async function confirmCaptchaAndSend(): Promise<void> {
+  captchaDialogError.value = null;
   if (!emailForm.captchaCode.trim()) {
-    emailError.value = '请先输入图形验证码';
+    captchaDialogError.value = '请输入图形验证码';
     return;
   }
   sendingEmailCode.value = true;
@@ -272,10 +368,18 @@ async function handleSendEmailCode(): Promise<void> {
     emailInfo.value = res.devCode
       ? `验证码已发送（开发模式验证码：${res.devCode}）`
       : '验证码已发送至新邮箱，请查收';
-    await refreshCaptcha();
+    resetCaptchaDialog();
+    await nextTick();
+    emailCodeInputRef.value?.focus();
   } catch (error) {
-    emailError.value = toApiClientError(error).message;
-    await refreshCaptcha();
+    const message = toApiClientError(error).message;
+    if (message.includes('图形验证码')) {
+      captchaDialogError.value = message;
+      await refreshCaptcha();
+    } else {
+      resetCaptchaDialog();
+      emailError.value = message;
+    }
   } finally {
     sendingEmailCode.value = false;
   }
@@ -295,7 +399,7 @@ async function handleChangeEmail(): Promise<void> {
       currentPassword: emailForm.currentPassword,
     });
     profile.value = updated;
-    showEmailForm.value = false;
+    closeEmailForm();
     ElMessage.success('绑定邮箱已更新');
   } catch (error) {
     emailError.value = toApiClientError(error).message;
@@ -362,6 +466,9 @@ async function handleRevokeOthers(): Promise<void> {
 onMounted(async () => {
   await loadProfile();
   if (portal.key === 'student') {
+    if (activeTab.value === 'activity') {
+      void loadActivities();
+    }
     try {
       const opts = await accountApi.fetchRegistrationOptions();
       majors.value = opts.majors;
@@ -382,7 +489,13 @@ onBeforeUnmount(() => {
     <header class="page-head">
       <div>
         <h1>个人中心</h1>
-        <p>管理个人账号资料、绑定邮箱与登录密码安全设置。</p>
+        <p>
+          {{
+            portal.key === 'student'
+              ? '管理个人账号资料、绑定邮箱、登录密码与操作记录。'
+              : '管理个人账号资料、绑定邮箱与登录密码安全设置。'
+          }}
+        </p>
       </div>
     </header>
 
@@ -463,28 +576,10 @@ onBeforeUnmount(() => {
                 <el-form-item label="新邮箱地址" prop="newEmail">
                   <el-input v-model="emailForm.newEmail" placeholder="请输入新邮箱" clearable />
                 </el-form-item>
-                <el-form-item label="图形验证码">
-                  <div class="inline-row">
-                    <el-input
-                      v-model="emailForm.captchaCode"
-                      placeholder="请输入右侧字符"
-                      maxlength="8"
-                    />
-                    <button
-                      type="button"
-                      class="captcha-img-btn"
-                      :disabled="loadingCaptcha"
-                      title="点击刷新验证码"
-                      @click="refreshCaptcha"
-                    >
-                      <img v-if="captchaImage" :src="captchaImage" alt="图形验证码" />
-                      <span v-else>加载中…</span>
-                    </button>
-                  </div>
-                </el-form-item>
                 <el-form-item label="新邮箱验证码" prop="emailCode">
                   <div class="inline-row">
                     <el-input
+                      ref="emailCodeInputRef"
                       v-model="emailForm.emailCode"
                       placeholder="6 位数字验证码"
                       maxlength="6"
@@ -492,7 +587,7 @@ onBeforeUnmount(() => {
                     <el-button
                       :disabled="cooldown > 0 || sendingEmailCode"
                       :loading="sendingEmailCode"
-                      @click="handleSendEmailCode"
+                      @click="openCaptchaDialog"
                     >
                       {{ cooldown > 0 ? `${cooldown}s 后重试` : '发送验证码' }}
                     </el-button>
@@ -510,7 +605,7 @@ onBeforeUnmount(() => {
                   <el-button type="primary" native-type="submit" :loading="savingEmail">
                     确认更新邮箱
                   </el-button>
-                  <el-button @click="showEmailForm = false">取消</el-button>
+                  <el-button @click="closeEmailForm">取消</el-button>
                 </div>
               </el-form>
             </div>
@@ -637,8 +732,110 @@ onBeforeUnmount(() => {
             </el-form>
           </div>
         </el-tab-pane>
+
+        <el-tab-pane v-if="portal.key === 'student'" label="操作记录" name="activity">
+          <div class="activity-panel">
+            <el-alert
+              v-if="activityError"
+              :title="activityError"
+              type="error"
+              show-icon
+              :closable="false"
+              class="page-alert"
+            >
+              <template #default>
+                <el-button size="small" @click="loadActivities">重试</el-button>
+              </template>
+            </el-alert>
+            <el-table
+              v-else
+              v-loading="activityLoading"
+              :data="activityEntries"
+              empty-text="暂无操作记录"
+              row-key="id"
+            >
+              <el-table-column label="操作时间" min-width="166">
+                <template #default="{ row }">{{ formatTime(row.occurredAt) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" min-width="136">
+                <template #default="{ row }">{{
+                  activityLabels[row.action as ActivityAction] ?? row.action
+                }}</template>
+              </el-table-column>
+              <el-table-column label="课程及班号" min-width="180">
+                <template #default="{ row }">{{
+                  [row.courseCode, row.courseName, row.classCode].filter(Boolean).join(' · ') || '—'
+                }}</template>
+              </el-table-column>
+              <el-table-column label="说明" min-width="220">
+                <template #default="{ row }">{{ row.detail || '—' }}</template>
+              </el-table-column>
+            </el-table>
+            <div v-if="activityPage > 0 || activityHasMore" class="activity-pager">
+              <el-button
+                size="small"
+                :disabled="activityPage === 0 || activityLoading"
+                @click="activityPage--"
+              >
+                上一页
+              </el-button>
+              <span class="cms-tabular">第 {{ activityPage + 1 }} 页</span>
+              <el-button
+                size="small"
+                :disabled="!activityHasMore || activityLoading"
+                @click="activityPage++"
+              >
+                下一页
+              </el-button>
+            </div>
+          </div>
+        </el-tab-pane>
       </el-tabs>
     </el-card>
+
+    <el-dialog
+      v-model="captchaDialogVisible"
+      title="安全验证"
+      width="380px"
+      align-center
+      :close-on-click-modal="!sendingEmailCode"
+      @closed="resetCaptchaDialog"
+    >
+      <p class="captcha-dialog-tip">请输入图形验证码，验证通过后将自动发送邮箱验证码。</p>
+      <el-alert
+        v-if="captchaDialogError"
+        :title="captchaDialogError"
+        type="error"
+        show-icon
+        :closable="false"
+        class="page-alert"
+      />
+      <div class="inline-row">
+        <el-input
+          ref="captchaInputRef"
+          v-model="emailForm.captchaCode"
+          placeholder="请输入右侧字符"
+          maxlength="8"
+          @keyup.enter="confirmCaptchaAndSend"
+        />
+        <button
+          type="button"
+          class="captcha-img-btn"
+          :disabled="loadingCaptcha || sendingEmailCode"
+          title="点击刷新验证码"
+          @click="refreshCaptcha"
+        >
+          <img v-if="captchaImage" :src="captchaImage" alt="图形验证码" />
+          <span v-else>加载中…</span>
+        </button>
+      </div>
+      <template #footer>
+        <el-button :disabled="sendingEmailCode" @click="resetCaptchaDialog">取消</el-button>
+        <el-button type="primary" :loading="sendingEmailCode" @click="confirmCaptchaAndSend">
+          确定
+        </el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -698,6 +895,12 @@ onBeforeUnmount(() => {
   width: 100%;
   align-items: center;
 }
+.captcha-dialog-tip {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--cms-text-secondary);
+}
+
 .captcha-img-btn {
   flex-shrink: 0;
   padding: 0;
@@ -728,6 +931,19 @@ onBeforeUnmount(() => {
 .muted {
   color: var(--cms-muted);
   font-size: 13px;
+}
+.activity-panel {
+  display: grid;
+  gap: 12px;
+  padding-top: 4px;
+}
+.activity-pager {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--cms-text-secondary);
 }
 @media (max-width: 640px) {
   .two-col {
