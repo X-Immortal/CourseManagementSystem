@@ -8,6 +8,8 @@ export interface PortalTerm {
   name: string;
   startsOn: string;
   weekCount: number;
+  enrollmentOpens?: string;
+  enrollmentCloses?: string;
 }
 
 interface WorkspaceContext {
@@ -32,6 +34,9 @@ function createPortalState(auth: PortalAuthModule) {
   let termsRequest = 0;
 
   const termId = computed(() => {
+    if (auth.portalDescriptor.key === 'student') {
+      return terms.value[0]?.id ?? null;
+    }
     const requested = Number(route.query.termId);
     return terms.value.find((t) => t.id === requested)?.id ?? terms.value[0]?.id ?? null;
   });
