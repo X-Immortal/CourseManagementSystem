@@ -25,6 +25,7 @@ import {
 } from './types';
 import ScheduleGrid from './ScheduleGrid.vue';
 import MiniTimetable from './MiniTimetable.vue';
+import CompareDialog from './CompareDialog.vue';
 import RuleMessages from './RuleMessages.vue';
 import SectionFacts from './SectionFacts.vue';
 import './enrollment.css';
@@ -71,6 +72,46 @@ const {
 } = useEnrollment();
 const filterOpen = ref(false);
 const hovered = ref<Entry | null>(null);
+const activeSlotText = computed(() => {
+  const wd = Number(filters.weekday);
+  const p = Number(filters.period);
+  if (!Number.isInteger(wd) || wd < 1 || wd > 7 || !Number.isInteger(p) || p < 1 || p > 12) {
+    return '';
+  }
+  return `${days[wd - 1]} 第 ${p} 节`;
+});
+function pickSlot(weekday: number, period: number) {
+  const wd = String(weekday);
+  const p = String(period);
+  if (filters.weekday === wd && filters.period === p) {
+    filters.weekday = '';
+    filters.period = '';
+  } else {
+    filters.weekday = wd;
+    filters.period = p;
+    filters.firstPeriod = '';
+    filters.lastPeriod = '';
+    filters.hideConflict = true;
+  }
+  void apply();
+}
+function clearSlotFilter() {
+  filters.weekday = '';
+  filters.period = '';
+  void apply();
+}
+function removeFromCompare(sectionId: number) {
+  selected.value = selected.value.filter((item) => item.section.id !== sectionId);
+  if (selected.value.length < 2) compare.value = false;
+}
+function openDetailFromCompare(sectionId: number) {
+  compare.value = false;
+  void open(sectionId, 'detail');
+}
+function openActionFromCompare(sectionId: number) {
+  compare.value = false;
+  void open(sectionId, 'confirm');
+}
 const activeSubTabs = computed(() => SUB_TABS[filters.tab] ?? []);
 const hasSearchText = computed(() =>
   Boolean(filters.keyword || filters.code || filters.name || filters.teacher),
@@ -420,6 +461,10 @@ const confirmVisible = computed({
               ×
             </button>
           </span>
+          <span v-if="activeSlotText" class="en-active-chip">
+            空位：{{ activeSlotText }}
+            <button type="button" aria-label="清除空位筛选" @click="clearSlotFilter">×</button>
+          </span>
           <span v-if="filters.courseId" class="en-active-chip">
             已限定方案课程
             <button
@@ -618,7 +663,10 @@ const confirmVisible = computed({
           :hovered="hovered"
           :term-id="termId"
           :disabled="!!pending"
+          :active-weekday="filters.weekday"
+          :active-period="filters.period"
           @drop="open($event, 'confirm')"
+          @pick-slot="pickSlot"
         />
       </div>
     </div>
@@ -660,16 +708,21 @@ const confirmVisible = computed({
 
     <el-dialog
       v-model="compare"
-      title="教学班比较"
-      width="min(1040px, 96vw)"
+      title="教学班横向比较"
+      width="min(1120px, 96vw)"
       class="en-dialog"
       align-center
     >
-      <div class="compare-list">
-        <section v-for="e in selected" :key="e.section.id">
-          <SectionFacts :entry="e" :term-name="term?.name" full />
-        </section>
-      </div>
+      <CompareDialog
+        v-if="selected.length"
+        :entries="selected"
+        :official="official"
+        :term-name="term?.name"
+        :disabled="!!pending"
+        @remove="removeFromCompare"
+        @detail="openDetailFromCompare"
+        @action="openActionFromCompare"
+      />
     </el-dialog>
 
     <el-dialog

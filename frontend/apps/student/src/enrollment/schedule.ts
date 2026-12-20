@@ -14,6 +14,7 @@ export interface ScheduleBlock {
   name: string;
   subtitle: string;
   kind: 'official' | 'candidate' | 'previous';
+  candidateIndex?: number;
   parity: WeekParity;
   meeting: Meeting;
   lane: number;
@@ -38,33 +39,46 @@ function lcm(a: number, b: number): number {
 export function buildScheduleDays(options: {
   official: Entry[];
   candidate?: Entry | null;
+  candidates?: Entry[];
   week: number;
   parity?: WeekParity;
   notices?: Notice[];
 }): DaySchedule[] {
-  const { official, candidate, week, parity = 'ALL', notices } = options;
+  const { official, candidate, candidates, week, parity = 'ALL', notices } = options;
   const result: ScheduleBlock[] = [];
 
-  function add(entry: Entry, kind: 'official' | 'candidate') {
+  function add(entry: Entry, kind: 'official' | 'candidate', candidateIndex?: number) {
     entry.meetings.forEach((meeting, index) =>
       result.push({
-        id: `${kind}-${entry.section.id}-${index}`,
+        id: `${kind}-${entry.section.id}-${candidateIndex ?? 0}-${index}`,
         sectionId: entry.section.id,
         name: entry.section.name,
         kind,
+        candidateIndex,
         parity: weekParity(meeting.weeks),
         meeting,
         lane: 0,
         colStart: 1,
         colSpan: 1,
-        subtitle: kind === 'candidate' ? '候选预览' : sourceLabel[entry.section.source!],
+        subtitle:
+          kind === 'candidate'
+            ? candidates?.length
+              ? `方案${candidateIndex! + 1} · ${entry.section.classCode}班`
+              : '候选预览'
+            : sourceLabel[entry.section.source!],
       }),
     );
   }
 
   official.forEach((entry) => add(entry, 'official'));
-  if (candidate && !official.some((entry) => entry.section.id === candidate.section.id)) {
-    add(candidate, 'candidate');
+  if (candidates?.length) {
+    candidates.forEach((entry, idx) => {
+      if (!official.some((o) => o.section.id === entry.section.id)) {
+        add(entry, 'candidate', idx);
+      }
+    });
+  } else if (candidate && !official.some((entry) => entry.section.id === candidate.section.id)) {
+    add(candidate, 'candidate', 0);
   }
 
   if (week) {

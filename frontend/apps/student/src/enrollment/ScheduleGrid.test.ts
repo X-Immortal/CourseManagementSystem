@@ -181,4 +181,27 @@ describe('ScheduleGrid', () => {
     expect(wrapper.text()).toContain('双周讨论课');
     expect(wrapper.text()).not.toContain('单周实验课');
   });
+
+  it('shows standard period start/end times and supports week stepping buttons', async () => {
+    const wrapper = mount(ScheduleGrid, {
+      props: { official, weekCount: 4, termId: 2, notices },
+    });
+
+    expect(wrapper.text()).toContain('08:00');
+    expect(wrapper.text()).toContain('08:50');
+    expect(wrapper.text()).toContain('21:30');
+
+    const prevBtn = wrapper.find('button[aria-label="上一周"]');
+    const nextBtn = wrapper.find('button[aria-label="下一周"]');
+    expect(prevBtn.attributes('disabled')).toBeDefined();
+
+    await nextBtn.trigger('click'); // 整学期 -> 第 1 周
+    await nextBtn.trigger('click'); // 第 2 周
+    await nextBtn.trigger('click'); // 第 3 周（有停课变更）
+    expect(wrapper.text()).toContain('本周停课');
+    expect(prevBtn.attributes('disabled')).toBeUndefined();
+
+    await prevBtn.trigger('click'); // 回到第 2 周
+    expect(wrapper.text()).not.toContain('本周停课');
+  });
 });
