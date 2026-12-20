@@ -51,7 +51,7 @@ public class SchoolAuthController {
                         .build();
         return ResponseEntity.status(HttpStatus.FOUND)
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
-                .location(URI.create(gateway.buildCasLoginRedirect()))
+                .location(URI.create(gateway.buildCasLoginRedirect(session.mode)))
                 .build();
     }
 
@@ -84,7 +84,15 @@ public class SchoolAuthController {
 
             if (result.authCompleted()) {
                 gateway.destroySession(session);
-                syncService.dispatchLiveSync(session.runId, session.studentId, session.jar);
+                String redirectUrl;
+                if (session.mode == SchoolAuthGatewayService.SyncMode.ADMIN_PROGRAMS) {
+                    syncService.dispatchAdminProgramSync(
+                            session.runId, session.studentId, session.targetYears, session.jar);
+                    redirectUrl = "/admin/programs?programSyncRunId=" + session.runId;
+                } else {
+                    syncService.dispatchLiveSync(session.runId, session.studentId, session.jar);
+                    redirectUrl = "/student/workspace?syncRunId=" + session.runId;
+                }
                 ResponseCookie clearCookie =
                         ResponseCookie.from(SchoolAuthGatewayService.SESSION_COOKIE, "")
                                 .httpOnly(true)
@@ -94,7 +102,7 @@ public class SchoolAuthController {
                                 .build();
                 return ResponseEntity.status(HttpStatus.FOUND)
                         .header(HttpHeaders.SET_COOKIE, clearCookie.toString())
-                        .location(URI.create("/student/workspace?syncRunId=" + session.runId))
+                        .location(URI.create(redirectUrl))
                         .build();
             }
 
@@ -112,8 +120,12 @@ public class SchoolAuthController {
             gateway.destroySession(session);
             session.jar.clear();
             syncService.markFailed(session.runId, "南大认证过程失败，请重试");
+            String errorRedirect =
+                    session.mode == SchoolAuthGatewayService.SyncMode.ADMIN_PROGRAMS
+                            ? "/admin/programs?programSyncRunId=" + session.runId
+                            : "/student/workspace?syncRunId=" + session.runId;
             return ResponseEntity.status(HttpStatus.FOUND)
-                    .location(URI.create("/student/workspace?syncRunId=" + session.runId))
+                    .location(URI.create(errorRedirect))
                     .build();
         }
     }

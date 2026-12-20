@@ -2,7 +2,9 @@ package edu.course.schoolsync;
 
 import edu.course.schoolsync.SchoolSyncModels.NjuBundle;
 import edu.course.schoolsync.SchoolSyncModels.ParsedMeeting;
+import edu.course.schoolsync.SchoolSyncModels.ProgramCatalogBundle;
 import edu.course.schoolsync.SchoolSyncModels.RawOfferingRow;
+import edu.course.schoolsync.SchoolSyncModels.RawProgramCatalogItem;
 import edu.course.schoolsync.SchoolSyncModels.RawTimetableRow;
 import edu.course.schoolsync.SchoolSyncModels.RawTranscriptRow;
 import edu.course.schoolsync.SchoolSyncModels.SourceStatus;
@@ -102,6 +104,235 @@ public class SchoolSyncService {
                 "PENDING_AUTH",
                 sourceMode,
                 "/api/school-sync/auth/start?state=" + state);
+    }
+
+    private static List<Integer> recentFourEntryYears() {
+        LocalDate today = LocalDate.now();
+        int latest = today.getMonthValue() >= 8 ? today.getYear() : today.getYear() - 1;
+        return List.of(latest - 3, latest - 2, latest - 1, latest);
+    }
+
+    public StartSyncResponse startAdminProgramSync(long adminId, List<Integer> rawYears) {
+        List<Integer> years =
+                rawYears == null || rawYears.isEmpty()
+                        ? recentFourEntryYears()
+                        : rawYears.stream()
+                                .filter(y -> y != null && y >= 2018 && y <= 2030)
+                                .distinct()
+                                .sorted()
+                                .toList();
+        if (years.isEmpty()) {
+            years = recentFourEntryYears();
+        }
+        String sourceMode = props.isFixtureMode() ? "FIXTURE" : "LIVE";
+        String initialStatus = props.isFixtureMode() ? "RUNNING" : "PENDING_AUTH";
+        Long runId =
+                jdbc.queryForObject(
+                        """
+                        INSERT INTO school_sync_run(student_id, status, source_mode)
+                        VALUES (?, ?, ?)
+                        RETURNING id
+                        """,
+                        Long.class,
+                        adminId,
+                        initialStatus,
+                        sourceMode);
+        if (runId == null) {
+            throw new IllegalStateException("创建培养方案同步任务失败");
+        }
+        if (props.isFixtureMode()) {
+            List<RawProgramCatalogItem> sample = new ArrayList<>();
+            List<SourceStatus> sources = new ArrayList<>();
+            for (int y : years) {
+                sample.add(
+                        new RawProgramCatalogItem(
+                                "NJU-" + y + "-CS",
+                                y + "级计算机科学与技术主修培养方案",
+                                "计算机科学与技术",
+                                y,
+                                "主修",
+                                new BigDecimal("150.00"),
+                                "由南大培养方案同步导入"));
+                sources.add(new SourceStatus("program-" + y, y + " 级培养方案", "ok", 1, "1 个方案"));
+            }
+            applyAdminProgramCatalog(
+                    runId, new ProgramCatalogBundle(OffsetDateTime.now(), sample, sources));
+            return new StartSyncResponse(runId, "APPLIED", sourceMode, null);
+        }
+
+        String state = gateway.createAdminProgramSession(runId, adminId, years);
+        return new StartSyncResponse(
+                runId,
+                "PENDING_AUTH",
+                sourceMode,
+                "/api/school-sync/auth/start?state=" + state);
+    }
+
+    public void dispatchAdminProgramSync(
+            long runId, long adminId, List<Integer> years, MemoryCookieJar jar) {
+        jdbc.update("UPDATE school_sync_run SET status = 'RUNNING' WHERE id = ?", runId);
+        CompletableFuture.runAsync(
+                () -> {
+                    try {
+                        ProgramCatalogBundle bundle = ehallClient.fetchProgramCatalog(jar, years);
+                        applyAdminProgramCatalog(runId, bundle);
+                    } catch (Exception e) {
+                        log.error("南大培养方案批量同步任务 {} 执行失败: {}", runId, e.getMessage());
+                        markFailed(runId, "培养方案同步失败：" + safeMessage(e));
+                    } finally {
+                        jar.clear();
+                    }
+                },
+                syncExecutor);
+    }
+
+    @Transactional
+    public void applyAdminProgramCatalog(long runId, ProgramCatalogBundle bundle) {
+        int inserted = 0;
+        int updated = 0;
+        int skippedDetailed = 0;
+
+        // 保留已有人手工维护的精细化培养方案树（按 专业+年级+修读类型 去重）
+        List<Map<String, Object>> existingDetailed =
+                jdbc.queryForList(
+                        """
+                        SELECT v.code, v.major, v.entry_year, v.study_type
+                        FROM program_version v
+                        WHERE (SELECT count(*) FROM program_category c WHERE c.version_id = v.id) > 1
+                        """);
+        var detailedKeys = new java.util.HashSet<String>();
+        var detailedCodes = new java.util.HashSet<String>();
+        for (var row : existingDetailed) {
+            detailedCodes.add(String.valueOf(row.get("code")));
+            detailedKeys.add(
+                    row.get("entry_year") + "|" + row.get("major") + "|" + row.get("study_type"));
+        }
+
+        var seenNaturalKeys = new java.util.HashSet<String>(detailedKeys);
+        int skippedNonMajor = 0;
+        int skippedDuplicate = 0;
+
+        for (RawProgramCatalogItem item : bundle.programs()) {
+            if (item.code() == null || item.code().isBlank() || item.gradeYear() == null) continue;
+            String name = item.name() == null ? "" : item.name().trim();
+            String studyType = item.studyType() == null ? "主修" : item.studyType().trim();
+            // 仅同步本科主修 / 强基 / 拔尖培养方案，过滤辅修、双学位、微专业等非主修条目
+            if (studyType.contains("辅修")
+                    || studyType.contains("双学位")
+                    || name.contains("辅修")
+                    || name.contains("双学位")
+                    || name.contains("微专业")
+                    || name.contains("第二专业")
+                    || name.contains("二专业")) {
+                skippedNonMajor++;
+                continue;
+            }
+            String naturalKey = item.gradeYear() + "|" + item.major() + "|" + studyType;
+            if (detailedCodes.contains(item.code()) || detailedKeys.contains(naturalKey)) {
+                skippedDetailed++;
+                continue;
+            }
+            if (!seenNaturalKeys.add(naturalKey)) {
+                skippedDuplicate++;
+                continue;
+            }
+            BigDecimal credits =
+                    item.minCredits() != null && item.minCredits().compareTo(BigDecimal.ZERO) > 0
+                            ? item.minCredits()
+                            : new BigDecimal("150.00");
+            String notes =
+                    item.requirementText() == null || item.requirementText().isBlank()
+                            ? "同步自南京大学本科生院培养方案库"
+                            : item.requirementText();
+
+            List<Long> existingIds =
+                    jdbc.queryForList(
+                            "SELECT id FROM program_version WHERE code = ?",
+                            Long.class,
+                            item.code());
+            Long versionId;
+            if (existingIds.isEmpty()) {
+                versionId =
+                        jdbc.queryForObject(
+                                """
+                                INSERT INTO program_version(code, name, major, entry_year, study_type, min_credits, notes)
+                                VALUES (?, ?, ?, ?, ?, ?, ?)
+                                RETURNING id
+                                """,
+                                Long.class,
+                                item.code(),
+                                item.name(),
+                                item.major(),
+                                item.gradeYear(),
+                                item.studyType(),
+                                credits,
+                                notes);
+                inserted++;
+            } else {
+                versionId = existingIds.get(0);
+                jdbc.update(
+                        """
+                        UPDATE program_version
+                        SET name = ?, major = ?, entry_year = ?, study_type = ?, min_credits = ?, notes = ?
+                        WHERE id = ?
+                        """,
+                        item.name(),
+                        item.major(),
+                        item.gradeYear(),
+                        item.studyType(),
+                        credits,
+                        notes,
+                        versionId);
+                updated++;
+            }
+            if (versionId != null) {
+                Integer catCount =
+                        jdbc.queryForObject(
+                                "SELECT count(*) FROM program_category WHERE version_id = ?",
+                                Integer.class,
+                                versionId);
+                if (catCount == null || catCount == 0) {
+                    jdbc.update(
+                            """
+                            INSERT INTO program_category(version_id, parent_id, name, min_credits, min_courses, notes)
+                            VALUES (?, NULL, ?, ?, 0, ?)
+                            """,
+                            versionId,
+                            item.name(),
+                            credits,
+                            "毕业总学分要求（可通过结构化 JSON 导入细化课程要求树）");
+                }
+            }
+        }
+
+        List<SourceStatus> finalSources = new ArrayList<>(bundle.sources());
+        finalSources.add(
+                new SourceStatus(
+                        "summary",
+                        "入库汇总",
+                        "ok",
+                        inserted + updated,
+                        String.format(
+                                "新增 %d 个、更新 %d 个、保留精细方案 %d 个（已过滤非主修 %d、去重 %d）",
+                                inserted,
+                                updated,
+                                skippedDetailed,
+                                skippedNonMajor,
+                                skippedDuplicate)));
+        boolean anyError = bundle.sources().stream().anyMatch(s -> "error".equals(s.status()));
+        boolean anyOk = bundle.programs().size() > 0;
+        String finalStatus = anyError ? (anyOk ? "PARTIAL" : "FAILED") : "APPLIED";
+        String summaryJson = toJson(Map.of("sources", finalSources));
+        jdbc.update(
+                """
+                UPDATE school_sync_run
+                SET status = ?, summary = CAST(? AS jsonb), error_message = ?, finished_at = now()
+                WHERE id = ?
+                """,
+                finalStatus,
+                summaryJson,
+                anyOk ? null : (anyError ? "未能从南大培养方案库读取数据，请确认已登录并重试" : null),
+                runId);
     }
 
     public void dispatchLiveSync(long runId, long studentId, MemoryCookieJar jar) {

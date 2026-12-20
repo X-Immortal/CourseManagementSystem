@@ -98,6 +98,12 @@ body,
   outline-offset: 2px;
 }
 
+.el-select-dropdown__wrap,
+.el-select-dropdown .el-scrollbar__wrap,
+.el-vl__window {
+  overscroll-behavior: contain;
+}
+
 .cms-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-variant-numeric: tabular-nums;

@@ -37,7 +37,8 @@ async function login(role, label, home) {
     }
   });
   await page.goto(base + '/' + role + '/');
-  await page.getByRole('button', { name: '填入样例' }).click();
+  await page.getByPlaceholder('请输入账号或绑定邮箱').fill(role);
+  await page.getByPlaceholder('请输入密码').fill('CourseDemo2026!');
   await page.getByRole('button', { name: '登录' + label }).click();
   await page.waitForURL(
     (url) => url.pathname.endsWith(home) && url.searchParams.get('termId') === '3',
@@ -196,30 +197,27 @@ async function verifyStaff(role, label, home, sections) {
     assert.equal(new URL(page.url()).searchParams.get('termId'), '3');
     await capture(page, role + '-' + new URL(page.url()).pathname.split('/').pop());
   }
-  await openPage(page, '操作记录');
+  await openPage(page, '操作日志');
   await page.getByRole('button', { name: '查询', exact: true }).click();
   await page.getByRole('button', { name: '上一页' }).waitFor();
 }
 
 try {
   await verifyStudent();
-  await verifyStaff('teacher', '教师端', '/classes', [
-    ['教学变更', '/api/teacher/changes'],
-    ['成绩录入', '/api/teacher/results'],
-    ['我的教学班', '/api/teacher/sections'],
+  await verifyStaff('admin', '管理端', '/overview', [
+    ['账号管理', '/api/admin/accounts'],
+    ['培养方案库', '/api/admin/'],
+    ['课程与开课库', '/api/admin/sections'],
+    ['系统概览', '/api/admin/overview'],
   ]);
-  await verifyStaff('admin', '管理端', '/offerings', [
-    ['变更审批', '/api/admin/changes'],
-    ['培养与成绩', '/api/admin/'],
-    ['开课管理', '/api/admin/sections'],
-  ]);
-  await pages.student.getByRole('button', { name: '退出登录' }).click();
+  await pages.student.locator('.account-trigger').click();
+  await pages.student.getByRole('menuitem', { name: '退出登录' }).click();
   await pages.student.waitForURL((url) => url.pathname.endsWith('/login'));
-  await pages.teacher.reload();
-  await pages.teacher.getByRole('heading', { name: '操作记录' }).waitFor();
+  await pages.admin.reload();
+  await pages.admin.getByRole('heading', { name: '操作记录' }).waitFor();
   assert.deepEqual(failures, []);
   process.stdout.write(
-    '三端登录与学期导航、培养归属与缺口、选退回执核对、真实学分与快照、移动视口和角色退出隔离通过。\n',
+    '双端登录与学期导航、培养归属与缺口、选退回执核对、真实学分与快照、移动视口和角色退出隔离通过。\n',
   );
 } catch (error) {
   for (const [role, page] of Object.entries(pages)) {

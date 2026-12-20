@@ -160,7 +160,7 @@ export function createPortalRouter(options: CreatePortalRouterOptions): Router {
 
   router.afterEach((to) => {
     const pageTitle = typeof to.meta.title === 'string' ? to.meta.title : portalDescriptor.label;
-    document.title = `${pageTitle} - 高校课程与选课管理系统`;
+    document.title = `${pageTitle} - 学业规划与选课决策系统`;
   });
 
   setSessionExpiredHandler(() => {

@@ -104,6 +104,22 @@ public final class SchoolSyncModels {
             BigDecimal minCredits,
             String requirementText) {}
 
+    public record AdminProgramSyncRequest(List<Integer> entryYears) {}
+
+    public record RawProgramCatalogItem(
+            String code,
+            String name,
+            String major,
+            Integer gradeYear,
+            String studyType,
+            BigDecimal minCredits,
+            String requirementText) {}
+
+    public record ProgramCatalogBundle(
+            OffsetDateTime fetchedAt,
+            List<RawProgramCatalogItem> programs,
+            List<SourceStatus> sources) {}
+
     public record NjuBundle(
             OffsetDateTime fetchedAt,
             StudentProfile profile,

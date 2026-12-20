@@ -25,8 +25,26 @@ interface WorkspaceMapper {
 
     record Page(List<Entry> entries, boolean hasMore) {}
 
+    record OverviewStats(
+            long studentCount,
+            long adminCount,
+            long activeAccountCount,
+            long disabledAccountCount,
+            long termCount,
+            long courseCount,
+            long programVersionCount,
+            long courseGroupCount,
+            long confirmedResultCount,
+            long termSectionCount,
+            long publishedSectionCount,
+            long termEnrollmentCount) {}
+
+    record AdminOverview(OverviewStats stats, List<Entry> recentActivities) {}
+
     Context context(
             @Param("actor") long userId, @Param("role") String role, @Param("term") long termId);
+
+    OverviewStats overviewStats(@Param("term") Long termId);
 
     List<Entry> activity(
             @Param("user") long userId,

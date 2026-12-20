@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 @Service
 public class ProgramService {
@@ -188,19 +189,92 @@ public class ProgramService {
         audit.record(actor, AuditAction.BIND_PROGRAM, null, student, "绑定培养方案版本 " + version);
     }
 
+    private static final List<String> COMMON_MAJORS =
+            List.of(
+                    "软件工程",
+                    "计算机科学与技术",
+                    "人工智能",
+                    "数据科学与大数据技术",
+                    "智能科学与技术",
+                    "集成电路设计与集成系统",
+                    "电子信息科学与技术",
+                    "通信工程",
+                    "微电子科学与工程",
+                    "光电信息科学与工程",
+                    "自动化",
+                    "信息管理与信息系统",
+                    "数学与应用数学",
+                    "信息与计算科学",
+                    "统计学",
+                    "物理学",
+                    "应用物理学",
+                    "天文学",
+                    "化学",
+                    "应用化学",
+                    "生物科学",
+                    "生物技术",
+                    "生态学",
+                    "大气科学",
+                    "地理科学",
+                    "地理信息科学",
+                    "地质学",
+                    "地球物理学",
+                    "海洋科学",
+                    "环境科学",
+                    "环境工程",
+                    "材料物理",
+                    "材料化学",
+                    "新能源科学与工程",
+                    "生物医学工程",
+                    "数字经济",
+                    "经济学",
+                    "金融学",
+                    "金融工程",
+                    "国际经济与贸易",
+                    "工商管理",
+                    "会计学",
+                    "财务管理",
+                    "市场营销",
+                    "法学",
+                    "汉语言文学",
+                    "历史学",
+                    "历史学（强基计划）",
+                    "考古学",
+                    "哲学",
+                    "英语",
+                    "日语",
+                    "德语",
+                    "法语",
+                    "西班牙语",
+                    "俄语",
+                    "新闻学",
+                    "广播电视学",
+                    "广告学",
+                    "社会学",
+                    "心理学",
+                    "行政管理",
+                    "国际政治",
+                    "临床医学",
+                    "口腔医学",
+                    "基础医学",
+                    "建筑学",
+                    "城乡规划",
+                    "戏剧影视文学");
+
+    private static final List<Integer> COMMON_ENTRY_YEARS = List.of(2026, 2025, 2024, 2023, 2022);
+
     public RegistrationProgramOptions registrationOptions() {
         var all = versions.listDesc();
         var majors =
-                all.stream()
-                        .map(v -> v.major)
-                        .filter(m -> m != null && !m.isBlank())
+                Stream.concat(
+                                all.stream().map(v -> v.major).filter(m -> m != null && !m.isBlank()),
+                                COMMON_MAJORS.stream())
                         .distinct()
-                        .sorted()
                         .toList();
         var years =
-                all.stream()
-                        .map(v -> v.entryYear)
-                        .filter(Objects::nonNull)
+                Stream.concat(
+                                all.stream().map(v -> v.entryYear).filter(Objects::nonNull),
+                                COMMON_ENTRY_YEARS.stream())
                         .distinct()
                         .sorted(Comparator.reverseOrder())
                         .toList();

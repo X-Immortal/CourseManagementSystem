@@ -17,10 +17,15 @@ interface SectionMapper extends BaseMapper<SectionEntity> {
             """
             SELECT s.id,c.id AS course_id,c.code,c.name,c.credits,c.department,c.category,c.description,
                    t.id AS term_id,t.name AS term_name,s.teacher_id,u.display_name AS teacher,s.class_code,s.campus,
-                   s.capacity,(SELECT count(*)::int FROM enrollment e WHERE e.section_id=s.id AND e.active) AS enrolled,
+                   s.capacity,coalesce(ec.enrolled,0)::int AS enrolled,
                    s.required_major,s.required_year,s.add_deadline,s.drop_deadline,s.time_kind,s.status,
                    s.syllabus,s.assessment,s.calendar,s.content_updated_at
-            FROM section s JOIN course c ON c.id=s.course_id JOIN term t ON t.id=s.term_id JOIN app_user u ON u.id=s.teacher_id
+            FROM section s
+            JOIN course c ON c.id=s.course_id
+            JOIN term t ON t.id=s.term_id
+            JOIN app_user u ON u.id=s.teacher_id
+            LEFT JOIN (SELECT section_id, count(*)::int AS enrolled FROM enrollment WHERE active GROUP BY section_id) ec
+                   ON ec.section_id=s.id
             """;
 
     @Select(

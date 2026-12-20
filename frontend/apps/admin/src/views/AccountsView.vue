@@ -36,8 +36,8 @@ const accountApi = createAccountApi(api, 'admin');
 
 const ROLE_TEXT: Record<UserRole, string> = {
   STUDENT: '学生',
-  TEACHER: '教师',
-  ADMIN: '教务管理员',
+  TEACHER: '任课教师',
+  ADMIN: '系统管理员',
 };
 
 const loading = ref(false);
@@ -116,8 +116,11 @@ async function loadAccounts(targetPage = page.value): Promise<void> {
       page: page.value,
       size: pageSize.value,
     });
-    items.value = res.items;
-    total.value = res.total;
+    const visible = res.items.filter((item) => item.role !== 'TEACHER');
+    items.value = visible;
+    total.value = filters.role
+      ? res.total
+      : Math.max(visible.length, res.total - (res.items.length - visible.length));
   } catch (error) {
     errorMessage.value = toApiClientError(error).message;
   } finally {
@@ -277,7 +280,7 @@ onMounted(() => {
     <header class="page-head">
       <div>
         <h1>账号管理</h1>
-        <p>创建与维护学生、教师及教务账号，支持账号启停与临时密码重置。</p>
+        <p>创建与维护学生及系统管理员账号，支持账号启停与临时密码重置。</p>
       </div>
       <el-button type="primary" @click="openCreateDrawer">新建账号</el-button>
     </header>
@@ -288,8 +291,7 @@ onMounted(() => {
       <div class="toolbar">
         <el-select v-model="filters.role" clearable placeholder="全部角色" style="width: 130px">
           <el-option label="学生" value="STUDENT" />
-          <el-option label="教师" value="TEACHER" />
-          <el-option label="教务管理员" value="ADMIN" />
+          <el-option label="系统管理员" value="ADMIN" />
         </el-select>
         <el-select v-model="filters.status" clearable placeholder="全部状态" style="width: 120px">
           <el-option label="正常" value="ACTIVE" />
@@ -399,8 +401,7 @@ onMounted(() => {
         <el-form-item label="角色">
           <el-select v-model="form.role" :disabled="drawerMode === 'edit'" style="width: 100%">
             <el-option label="学生" value="STUDENT" />
-            <el-option label="教师" value="TEACHER" />
-            <el-option label="教务管理员" value="ADMIN" />
+            <el-option label="系统管理员" value="ADMIN" />
           </el-select>
         </el-form-item>
         <el-form-item label="姓名 / 昵称" prop="displayName">

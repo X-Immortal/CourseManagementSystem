@@ -5,7 +5,7 @@ export const DEMO_PASSWORD = 'CourseDemo2026!';
 export const ROLE_LABELS: Record<UserRole, string> = {
   STUDENT: '学生',
   TEACHER: '任课教师',
-  ADMIN: '教务管理员',
+  ADMIN: '系统管理员',
 };
 
 export const PORTAL_CONFIGS: Record<PortalKey, PortalDescriptor> = {
@@ -32,20 +32,16 @@ export const PORTAL_CONFIGS: Record<PortalKey, PortalDescriptor> = {
   admin: {
     key: 'admin',
     expectedRole: 'ADMIN',
-    label: '教务管理员端',
+    label: '系统管理端',
     shortLabel: '管理端',
     basePath: '/admin/',
     devPort: 5175,
     sampleUsername: 'admin',
-    defaultHomePath: '/offerings',
+    defaultHomePath: '/overview',
   },
 };
 
-export const PORTAL_LIST: PortalDescriptor[] = [
-  PORTAL_CONFIGS.student,
-  PORTAL_CONFIGS.teacher,
-  PORTAL_CONFIGS.admin,
-];
+export const PORTAL_LIST: PortalDescriptor[] = [PORTAL_CONFIGS.student, PORTAL_CONFIGS.admin];
 
 const DEV_PORTS = new Set(['5173', '5174', '5175']);
 

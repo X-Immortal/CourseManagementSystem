@@ -49,4 +49,21 @@
         ORDER BY a.id DESC LIMIT 26 OFFSET #{offset}
     </select>
 
+    <select id="overviewStats" resultType="edu.course.workspace.WorkspaceMapper$OverviewStats">
+        SELECT
+            (SELECT count(*) FROM app_user WHERE role = 'STUDENT') AS student_count,
+            (SELECT count(*) FROM app_user WHERE role = 'ADMIN') AS admin_count,
+            (SELECT count(*) FROM app_user WHERE role IN ('STUDENT', 'ADMIN') AND status = 'ACTIVE') AS active_account_count,
+            (SELECT count(*) FROM app_user WHERE role IN ('STUDENT', 'ADMIN') AND status = 'DISABLED') AS disabled_account_count,
+            (SELECT count(*) FROM term) AS term_count,
+            (SELECT count(*) FROM course) AS course_count,
+            (SELECT count(*) FROM program_version) AS program_version_count,
+            (SELECT count(*) FROM course_group) AS course_group_count,
+            (SELECT count(*) FROM course_result WHERE status = 'CONFIRMED') AS confirmed_result_count,
+            (SELECT count(*) FROM section WHERE (#{term}::bigint IS NULL OR term_id = #{term})) AS term_section_count,
+            (SELECT count(*) FROM section WHERE status = 'PUBLISHED' AND (#{term}::bigint IS NULL OR term_id = #{term})) AS published_section_count,
+            (SELECT count(*) FROM enrollment e JOIN section s ON s.id = e.section_id
+             WHERE e.active AND (#{term}::bigint IS NULL OR s.term_id = #{term})) AS term_enrollment_count
+    </select>
+
 </mapper>

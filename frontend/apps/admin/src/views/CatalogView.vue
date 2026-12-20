@@ -3,6 +3,7 @@ import {
   ElButton,
   ElInput,
   ElOption,
+  ElPagination,
   ElRadioButton,
   ElRadioGroup,
   ElSelect,
@@ -22,7 +23,6 @@ import {
 import { useTeachingQuery } from '@cms/shared/teaching/useTeaching';
 import '@cms/shared/teaching/panel.css';
 import CatalogDirectory from './CatalogDirectory.vue';
-import SectionEditor from './SectionEditor.vue';
 import SectionReview from './SectionReview.vue';
 
 const { api, termId, terms } = usePortal();
@@ -36,52 +36,61 @@ const {
 const tab = ref<'sections' | 'courses' | 'terms'>('sections');
 const query = ref('');
 const filter = ref('');
-const editor = ref(false);
+const page = ref(1);
+const pageSize = ref(20);
 const selected = ref<Section | null>(null);
-const review = ref<'preview' | 'close' | 'cancel' | null>(null);
+const reviewOpen = ref(false);
 const current = computed(() => terms.value.find((t) => t.id === termId.value));
-const rows = computed(
-  () =>
+const rows = computed(() => {
+  const needle = query.value.trim().toLowerCase();
+  return (
     sections.value?.filter(
       (s) =>
         (!filter.value || s.status === filter.value) &&
-        (s.code + s.name + s.classCode + s.teacher + s.campus).includes(query.value.trim()),
-    ) ?? [],
-);
+        (!needle ||
+          (s.code + s.name + s.classCode + s.teacher + s.campus).toLowerCase().includes(needle)),
+    ) ?? []
+  );
+});
+const pagedRows = computed(() => {
+  const start = (page.value - 1) * pageSize.value;
+  return rows.value.slice(start, start + pageSize.value);
+});
+watch([query, filter, termId], () => {
+  page.value = 1;
+});
 watch([termId, tab], () => {
-  editor.value = false;
-  review.value = null;
+  reviewOpen.value = false;
   selected.value = null;
 });
-function edit(s: Section | null) {
+function inspect(s: Section) {
   selected.value = s;
-  editor.value = true;
-}
-function inspect(s: Section, mode: 'preview' | 'close' | 'cancel') {
-  selected.value = s;
-  review.value = mode;
+  reviewOpen.value = true;
 }
 function saved() {
-  editor.value = false;
-  review.value = null;
+  reviewOpen.value = false;
   void reload();
 }
 </script>
 <template>
   <section class="teaching-panel">
     <div class="teaching-head">
-      <h2>开课管理</h2>
-      <el-radio-group v-model="tab" aria-label="开课管理视图">
-        <el-radio-button value="sections">教学班</el-radio-button
-        ><el-radio-button value="courses">课程目录</el-radio-button
-        ><el-radio-button value="terms">学期与轮次</el-radio-button>
+      <div>
+        <h2 style="margin: 0 0 4px">课程与开课库</h2>
+        <p style="margin: 0; font-size: 13px; color: var(--cms-text-muted, #64748b)">
+          只读核查已同步的校方教学班、课程目录与学期数据（正式排课与选课以学校教务系统为准）。
+        </p>
+      </div>
+      <el-radio-group v-model="tab" aria-label="课程与开课库视图">
+        <el-radio-button value="sections">教学班</el-radio-button>
+        <el-radio-button value="courses">课程目录</el-radio-button>
+        <el-radio-button value="terms">学期列表</el-radio-button>
       </el-radio-group>
     </div>
     <CatalogDirectory v-if="tab !== 'sections'" :mode="tab" />
     <div v-else class="teaching-card teaching-stack">
       <div class="teaching-head">
-        <h3>{{ current?.name ?? '教学班' }}</h3>
-        <el-button type="primary" :disabled="!current" @click="edit(null)">新建教学班</el-button>
+        <h3>{{ current?.name ?? '教学班' }}（共 {{ rows.length }} 个）</h3>
       </div>
       <div class="teaching-form">
         <div class="teaching-field">
@@ -107,11 +116,11 @@ function saved() {
       <el-table
         v-else
         v-loading="loading"
-        :data="rows"
+        :data="pagedRows"
         empty-text="没有符合条件的教学班"
         row-key="id"
       >
-        <el-table-column label="教学班" min-width="170">
+        <el-table-column label="教学班" min-width="180">
           <template #default="{ row }">
             <strong>{{ row.name }}</strong>
             <div class="teaching-caption">{{ row.code }} · {{ row.classCode }} 班</div>
@@ -120,7 +129,7 @@ function saved() {
         <el-table-column label="教师与校区" min-width="150">
           <template #default="{ row }">{{ row.teacher }} · {{ row.campus }}</template>
         </el-table-column>
-        <el-table-column label="安排" min-width="110">
+        <el-table-column label="时间类型" min-width="110">
           <template #default="{ row }">{{ timeText[row.timeKind as TimeKind] }}</template>
         </el-table-column>
         <el-table-column label="人数 / 容量" min-width="110">
@@ -130,44 +139,28 @@ function saved() {
           <template #default="{ row }">{{ statusText[row.status as Status] }}</template>
         </el-table-column>
         <!-- @vue-generic {import('@cms/shared/teaching/catalog').Section} -->
-        <el-table-column label="操作" min-width="230">
+        <el-table-column label="操作" width="110">
           <template #default="{ row }">
-            <div class="teaching-actions">
-              <el-button link type="primary" @click="inspect(row, 'preview')">{{
-                row.status === 'DRAFT' ? '预览与发布' : '查看详情'
-              }}</el-button>
-              <el-button v-if="row.status !== 'CANCELLED'" link @click="edit(row)">{{
-                row.status === 'DRAFT' ? '编辑草稿' : '选课规则'
-              }}</el-button>
-              <el-button v-if="row.status === 'PUBLISHED'" link @click="inspect(row, 'close')"
-                >结选</el-button
-              >
-              <el-button
-                v-if="row.status !== 'CANCELLED'"
-                link
-                type="danger"
-                @click="inspect(row, 'cancel')"
-                >停开</el-button
-              >
-            </div>
+            <el-button link type="primary" @click="inspect(row)">查看详情</el-button>
           </template>
         </el-table-column>
       </el-table>
+      <div v-if="!error && rows.length > 0" style="display: flex; justify-content: flex-end">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :page-sizes="[20, 50, 100]"
+          :total="rows.length"
+          layout="total, sizes, prev, pager, next"
+        />
+      </div>
     </div>
-    <SectionEditor
-      v-if="editor && current"
-      :section="selected"
-      :term-id="current.id"
-      :week-count="current.weekCount"
-      @saved="saved"
-      @close="editor = false"
-    />
     <SectionReview
-      v-if="review && selected"
+      v-if="reviewOpen && selected"
       :section="selected"
-      :mode="review"
+      mode="preview"
       @saved="saved"
-      @close="review = null"
+      @close="reviewOpen = false"
     />
   </section>
 </template>

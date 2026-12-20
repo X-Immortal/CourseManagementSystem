@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { ElButton, ElDialog, ElInput, ElInputNumber, ElOption, ElSelect } from 'element-plus';
+import {
+  ElAlert,
+  ElButton,
+  ElCheckbox,
+  ElDialog,
+  ElInput,
+  ElInputNumber,
+  ElOption,
+  ElSelect,
+  ElSelectV2,
+  ElTag,
+} from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { usePortal } from '@cms/shared';
 import {
@@ -10,13 +21,59 @@ import {
   type NewVersion,
 } from '@cms/shared/progress';
 import CategoryEditor from './CategoryEditor.vue';
+import ProgramTreeNode from './ProgramTreeNode.vue';
 import { emptyCategory, versionDraft } from './planEditor';
+import {
+  buildProgramTree,
+  collectAllNodeIds,
+  type ProgramTreeNode as TreeNode,
+} from './programTree';
 const props = defineProps<{ options: Options }>();
 const emit = defineEmits<{ changed: [] }>();
 const client = progressApi(usePortal().api);
 const version = ref<number | null>(null);
+const yearFilter = ref<number | ''>('');
+const onlyDetailed = ref(false);
+const categoryCountByVersion = computed(() => {
+  const map = new Map<number, number>();
+  for (const c of props.options.categories) {
+    map.set(c.versionId, (map.get(c.versionId) ?? 0) + 1);
+  }
+  return map;
+});
+function isDetailedVersion(versionId: number): boolean {
+  return (categoryCountByVersion.value.get(versionId) ?? 0) > 1;
+}
+const detailedCount = computed(
+  () => props.options.versions.filter((v) => isDetailedVersion(v.id)).length,
+);
+const availableYears = computed(() =>
+  Array.from(new Set(props.options.versions.map((v) => v.entryYear))).sort((a, b) => b - a),
+);
+const filteredVersions = computed(() =>
+  props.options.versions
+    .filter(
+      (v) =>
+        (!yearFilter.value || v.entryYear === yearFilter.value) &&
+        (!onlyDetailed.value || isDetailedVersion(v.id)),
+    )
+    .slice()
+    .sort(
+      (a, b) =>
+        Number(isDetailedVersion(b.id)) - Number(isDetailedVersion(a.id)) ||
+        b.entryYear - a.entryYear ||
+        a.major.localeCompare(b.major, 'zh-CN') ||
+        a.name.localeCompare(b.name, 'zh-CN'),
+    ),
+);
+const versionSelectOptions = computed(() =>
+  filteredVersions.value.map((v) => ({
+    value: v.id,
+    label: `${isDetailedVersion(v.id) ? '[完整规则] ' : '[仅目录] '}${v.entryYear}级 · ${v.name}`,
+  })),
+);
 watch(
-  () => props.options.versions,
+  filteredVersions,
   (list) => {
     if (!list.some((v) => v.id === version.value)) version.value = list[0]?.id ?? null;
   },
@@ -27,8 +84,56 @@ const { perform, error, busy, message } = useProgressAction();
 const draft = ref<NewVersion | null>(null);
 const jsonOpen = ref(false);
 const jsonText = ref('');
-const student = ref<number | null>(null);
-const bound = computed(() => props.options.students.find((s) => s.id === student.value)?.versionId);
+const hasPlanDetails = computed(
+  () =>
+    !!plan.value &&
+    (plan.value.categories.length > 1 || plan.value.pool.length > 0 || plan.value.rules.length > 0),
+);
+const treeRoots = computed(() => (plan.value ? buildProgramTree(plan.value) : []));
+const allTreeIds = computed(() => collectAllNodeIds(treeRoots.value));
+const collapsedIds = ref<Set<number>>(new Set());
+
+function defaultCollapsedIds(nodes: TreeNode[]): Set<number> {
+  const collapsed = new Set<number>();
+  function walk(list: TreeNode[], depth: number) {
+    for (const node of list) {
+      // 默认展开模块骨架，仅折叠包含具体课程清单的叶子节点或较深节点，方便先看整体结构
+      if ((node.courses.length > 0 && node.children.length === 0) || depth >= 2) {
+        collapsed.add(node.category.id);
+      }
+      walk(node.children, depth + 1);
+    }
+  }
+  walk(nodes, 0);
+  return collapsed;
+}
+
+watch(
+  () => plan.value?.version.id,
+  () => {
+    collapsedIds.value = defaultCollapsedIds(treeRoots.value);
+  },
+  { immediate: true },
+);
+
+function toggleNode(id: number) {
+  const next = new Set(collapsedIds.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  collapsedIds.value = next;
+}
+
+function expandAll() {
+  collapsedIds.value = new Set();
+}
+
+function collapseToOutline() {
+  collapsedIds.value = defaultCollapsedIds(treeRoots.value);
+}
+
+function collapseAll() {
+  collapsedIds.value = new Set(allTreeIds.value);
+}
 async function publish() {
   const value = draft.value;
   if (!value) return;
@@ -40,11 +145,6 @@ async function publish() {
     draft.value = null;
     emit('changed');
   }
-}
-async function bind() {
-  const s = student.value,
-    v = version.value;
-  if (s && v && (await perform('学生的适用版本已更新。', () => client.bind(s, v)))) emit('changed');
 }
 function exportJson() {
   if (!plan.value) return;
@@ -73,82 +173,83 @@ async function publishJson() {
   <section>
     <div class="line">
       <div class="field">
-        <span>方案版本</span>
-        <el-select v-model="version" aria-label="方案版本" style="width: 260px">
-          <el-option
-            v-for="v in options.versions"
-            :key="v.id"
-            :value="v.id"
-            :label="`${v.code} · ${v.name}`"
-          />
+        <span>按年级筛选</span>
+        <el-select v-model="yearFilter" clearable placeholder="全部年级" style="width: 130px">
+          <el-option v-for="y in availableYears" :key="y" :value="y" :label="`${y} 级`" />
         </el-select>
       </div>
+      <div class="field">
+        <span>
+          方案版本（完整规则 {{ detailedCount }} 个 / 共 {{ options.versions.length }} 个）
+        </span>
+        <el-select-v2
+          v-model="version"
+          :options="versionSelectOptions"
+          filterable
+          aria-label="方案版本"
+          placeholder="输入专业、年级或名称搜索"
+          style="width: 380px"
+        />
+      </div>
+      <el-checkbox v-model="onlyDetailed">仅看完整规则方案</el-checkbox>
       <el-button @click="draft = versionDraft(null)">新建方案</el-button
       ><el-button :disabled="!plan" @click="draft = versionDraft(plan)">修订为新版本</el-button>
       <el-button :disabled="!plan" @click="exportJson">结构化导入 / 导出</el-button>
     </div>
     <p v-if="loading">正在读取版本…</p>
     <p v-if="readError">{{ readError }} <el-button @click="reload">重试</el-button></p>
-    <template v-if="plan"
-      ><h3>{{ plan.version.name }} · {{ plan.version.code }}</h3>
-      <p>
-        {{ plan.version.entryYear }} 级 {{ plan.version.major }} · {{ plan.version.studyType }} ·
-        最低 {{ plan.version.minCredits }} 学分
-      </p>
-      <p>{{ plan.version.notes }}</p>
-      <details v-for="c in plan.categories" :key="c.id">
-        <summary>
-          {{ c.path }} · 最低 {{ c.minCredits }} 学分 / {{ c.minCourses }} 门
-          <template v-if="c.choiceMode === 'CHOOSE_K'">
-            · {{ c.minSubgroups }} 条子路径满足即可</template
-          >
-          <template v-if="c.requirementLevel === 'ADVISORY'">
-            · 附加参考目标（不参与毕业达标）</template
-          >
-        </summary>
-        <p>{{ c.notes }}</p>
-        <p v-for="p in plan.pool.filter((p) => p.categoryId === c.id)" :key="p.courseId">
-          {{ p.code }} {{ p.name }} · {{ p.required ? '必选' : '可选' }} ·
-          {{ p.creditOverride ?? p.catalogCredits }} 学分 ·
-          {{ p.ruleNote }}
-        </p>
-        <p v-for="r in plan.rules.filter((x) => x.categoryId === c.id)" :key="r.id">
-          自动匹配规则：{{ r.department ? `开课单位 ${r.department}` : '' }}
-          {{ r.courseCategory ? `课程类别 ${r.courseCategory}` : '' }}
-          {{ r.excludeDepartment ? `排除 ${r.excludeDepartment}` : '' }}
-          {{ r.courseGroupId ? `课程包 #${r.courseGroupId}` : '' }}
-          {{ r.creditOverride != null ? ` · 认定 ${r.creditOverride} 学分` : '' }}
-          {{ r.maxCourses ? ` · 最多 ${r.maxCourses} 门` : '' }}
-          {{ r.maxCredits != null ? ` · 最多 ${r.maxCredits} 学分` : '' }}
-          {{ r.countsTowardTotal ? '' : ' · 仅满足条件不额外加分' }} · {{ r.ruleNote }}
-        </p>
-      </details>
-      <h3>学生适用版本</h3>
-      <div class="line">
-        <div class="field">
-          <span>学生</span>
-          <el-select
-            v-model="student"
-            aria-label="学生"
-            placeholder="选择学生"
-            clearable
-            style="width: 240px"
-          >
-            <el-option
-              v-for="s in options.students"
-              :key="s.id"
-              :value="s.id"
-              :label="`${s.username} · ${s.displayName}`"
-            />
-          </el-select>
+    <template v-if="plan">
+      <div class="plan-header-card">
+        <div class="plan-header-top">
+          <h3>{{ plan.version.name }}</h3>
+          <el-tag size="small" :type="hasPlanDetails ? 'success' : 'info'">
+            {{ hasPlanDetails ? '完整规则方案' : '基础目录方案' }}
+          </el-tag>
         </div>
-        <span v-if="student"
-          >当前 {{ options.versions.find((v) => v.id === bound)?.code || '未配置' }}</span
-        >
-        <el-button :disabled="busy || !student || bound === version" @click="bind"
-          >绑定到 {{ plan.version.code }}</el-button
-        >
+        <div class="plan-meta">
+          <span>{{ plan.version.entryYear }} 级</span>
+          <span>{{ plan.version.major }}</span>
+          <span>{{ plan.version.studyType }}</span>
+          <span v-if="plan.version.minCredits > 0" class="cms-tabular">
+            毕业最低 {{ plan.version.minCredits }} 学分
+          </span>
+          <span class="cms-mono muted">编号 {{ plan.version.code }}</span>
+        </div>
+        <p v-if="plan.version.notes" class="plan-notes">{{ plan.version.notes }}</p>
       </div>
+
+      <el-alert
+        v-if="!hasPlanDetails"
+        type="info"
+        show-icon
+        :closable="false"
+        title="该方案当前仅包含基础目录信息（年级、专业与总学分要求），尚未导入细分课程要求树。"
+        description="学生注册与规划时可直接选择该专业；如需启用该专业的完整学分进度核算与缺口筛课，可点击上方「结构化导入 / 导出」补充课程要求树。"
+        style="margin: 12px 0"
+      />
+      <template v-else>
+        <div class="tree-toolbar">
+          <div class="tree-stats">
+            <span>{{ treeRoots.length }} 个顶层模块</span>
+            <span>{{ allTreeIds.length }} 个课程类别</span>
+            <span>{{ plan.pool.length }} 门课程</span>
+          </div>
+          <div class="tree-actions">
+            <el-button size="small" @click="expandAll">全部展开</el-button>
+            <el-button size="small" @click="collapseToOutline">仅看结构</el-button>
+            <el-button size="small" @click="collapseAll">全部收起</el-button>
+          </div>
+        </div>
+        <div class="tree-list">
+          <ProgramTreeNode
+            v-for="node in treeRoots"
+            :key="node.category.id"
+            :node="node"
+            :collapsed-ids="collapsedIds"
+            @toggle="toggleNode"
+          />
+        </div>
+      </template>
     </template>
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error && !draft" role="alert">{{ error }}</p>
@@ -235,12 +336,60 @@ async function publishJson() {
   display: grid;
   gap: 4px;
 }
-details {
-  padding: 10px;
+.plan-header-card {
+  margin: 14px 0 12px;
+  padding: 14px 16px;
   background: var(--cms-bg-surface);
-  border-bottom: 1px solid var(--cms-border-color);
+  border: 1px solid var(--cms-border-color);
+  border-radius: 8px;
 }
-summary {
-  cursor: pointer;
+.plan-header-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.plan-header-top h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.plan-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--cms-text-secondary);
+}
+.plan-notes {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--cms-text-secondary);
+  line-height: 1.5;
+}
+.muted {
+  color: var(--cms-text-muted);
+}
+.tree-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0;
+}
+.tree-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12.5px;
+  color: var(--cms-text-secondary);
+}
+.tree-actions {
+  display: flex;
+  gap: 6px;
+}
+.tree-list {
+  margin-top: 6px;
 }
 </style>
