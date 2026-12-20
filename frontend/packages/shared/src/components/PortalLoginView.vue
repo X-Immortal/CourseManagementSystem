@@ -13,7 +13,7 @@ import { computed, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Calendar, Reading, Notebook, Setting, ArrowRight } from '@element-plus/icons-vue';
 import { createAccountApi } from '../account/api';
-import { DEMO_PASSWORD, PORTAL_LIST, getPortalUrl } from '../config/portals';
+import { PORTAL_LIST, getPortalUrl } from '../config/portals';
 import { toApiClientError } from '../http/client';
 import { sanitizeRedirectPath } from '../router/createPortalRouter';
 import type { PortalAuthModule } from '../stores/auth';
@@ -33,7 +33,7 @@ const portalIcons = { student: Reading, teacher: Notebook, admin: Setting };
 const portalTasks = {
   student: '查询课程、选退课与培养进度',
   teacher: '维护教学班、课时与修读结果',
-  admin: '组织学期开课、选课与教务审核',
+  admin: '平台概览、账号与课程数据维护',
 };
 const formRef = ref<FormInstance>();
 const submitting = ref(false);
@@ -81,12 +81,6 @@ async function refreshCaptcha(): Promise<void> {
   } finally {
     loadingCaptcha.value = false;
   }
-}
-
-function fillDemoCredentials(): void {
-  form.username = portal.sampleUsername;
-  form.password = DEMO_PASSWORD;
-  errorMessage.value = null;
 }
 
 function switchPortal(target: PortalKey): void {
@@ -140,7 +134,7 @@ async function handleSubmit(): Promise<void> {
   <main class="login">
     <section class="entry">
       <div class="identity">
-        <el-icon><Calendar /></el-icon><strong>高校课程与选课管理系统</strong>
+        <el-icon><Calendar /></el-icon><strong>学业规划与选课决策系统</strong>
       </div>
       <h1>选择登录身份</h1>
       <nav aria-label="角色入口切换">
@@ -224,7 +218,7 @@ async function handleSubmit(): Promise<void> {
           <router-link v-if="portal.key === 'student'" to="/register" class="aux-link primary">
             还没有账号？立即注册
           </router-link>
-          <span v-else class="aux-note">账号由教务管理员分配</span>
+          <span v-else class="aux-note">账号由系统管理员统一分配</span>
         </div>
 
         <el-form-item class="cms-submit-row">
@@ -238,13 +232,6 @@ async function handleSubmit(): Promise<void> {
           </el-button>
         </el-form-item>
       </el-form>
-
-      <div class="demo">
-        <div>
-          <strong>演示账号</strong><br /><code>{{ portal.sampleUsername }}</code>
-        </div>
-        <el-button plain @click="fillDemoCredentials">填入样例</el-button>
-      </div>
     </section>
   </main>
 </template>
@@ -256,13 +243,16 @@ async function handleSubmit(): Promise<void> {
   gap: clamp(36px, 7vw, 110px);
   justify-content: center;
   align-content: center;
-  align-items: center;
-  padding: 48px 24px;
+  align-items: start;
+  padding: 36px 24px 72px;
   background: linear-gradient(
     to right,
     var(--cms-login-bg-left) 0 49%,
     var(--cms-login-bg-right) 49% 100%
   );
+}
+.entry {
+  padding-top: 10px;
 }
 .identity {
   display: flex;
@@ -279,7 +269,7 @@ async function handleSubmit(): Promise<void> {
   font-size: 24px;
 }
 h1 {
-  margin: 32px 0 16px;
+  margin: 20px 0 16px;
   font-size: 30px;
   color: var(--cms-heading-color);
 }
@@ -389,16 +379,10 @@ nav small {
 .cms-login-alert {
   margin-bottom: 1rem;
 }
-.demo {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  border-top: 1px solid var(--cms-border-color);
-  padding-top: 17px;
-  color: var(--cms-nav-text);
-}
 @media (max-width: 720px) {
+  .entry {
+    padding-top: 0;
+  }
   .login {
     grid-template-columns: minmax(0, 430px);
     background: var(--cms-login-bg-mobile);

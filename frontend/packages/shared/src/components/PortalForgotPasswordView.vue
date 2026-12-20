@@ -182,11 +182,11 @@ onBeforeUnmount(() => {
     <section class="auth-card" aria-labelledby="forgot-heading">
       <div class="auth-brand">
         <el-icon><Calendar /></el-icon>
-        <strong>高校课程与选课管理系统 · {{ portal.shortLabel }}</strong>
+        <strong>学业规划与选课决策系统 · {{ portal.shortLabel }}</strong>
       </div>
       <div class="auth-head">
         <h1 id="forgot-heading">找回密码</h1>
-        <p>通过账号绑定邮箱获取验证码并设置新密码。如未绑定邮箱，请联系教务管理员重置。</p>
+        <p>通过账号绑定邮箱获取验证码并设置新密码。如未绑定邮箱，请联系系统管理员重置。</p>
       </div>
 
       <el-alert

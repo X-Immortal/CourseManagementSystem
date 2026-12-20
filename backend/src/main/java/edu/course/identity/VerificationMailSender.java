@@ -20,4 +20,8 @@ public interface VerificationMailSender {
     }
 
     void sendCode(String toEmail, Scene scene, String code, Duration ttl);
+
+    default boolean isExternalDelivery() {
+        return false;
+    }
 }
