@@ -33,6 +33,43 @@ const {
 } = providePortal(props.authModule);
 const logoutError = ref('');
 const identity = computed(() => auth.user?.displayName ?? '');
+const currentTerm = computed(
+  () => terms.value.find((t) => t.id === termId.value) ?? terms.value[0] ?? null,
+);
+
+function formatWindowTime(iso?: string) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const termWindow = computed(() => {
+  const t = currentTerm.value;
+  if (!t) return null;
+  const opens = t.enrollmentOpens ? Date.parse(t.enrollmentOpens) : Number.NaN;
+  const closes = t.enrollmentCloses ? Date.parse(t.enrollmentCloses) : Number.NaN;
+  const now = Date.now();
+  let state: 'open' | 'upcoming' | 'closed' = 'open';
+  let label = '选课中';
+  if (!Number.isNaN(opens) && now < opens) {
+    state = 'upcoming';
+    label = '未开放';
+  } else if (!Number.isNaN(closes) && now >= closes) {
+    state = 'closed';
+    label = '已截选';
+  }
+  const range =
+    t.enrollmentOpens && t.enrollmentCloses
+      ? `选课窗口：${formatWindowTime(t.enrollmentOpens)} 至 ${formatWindowTime(t.enrollmentCloses)} · `
+      : '';
+  return {
+    state,
+    label,
+    tooltip: `${range}历史修读记录请至「培养进度」查看`,
+  };
+});
 
 function handleTermChange(value: unknown) {
   if (typeof value === 'number') void selectTerm(value);
@@ -96,7 +133,23 @@ async function logout() {
           :to="{ path: '/timetable', query: { termId } }"
           >变更 {{ context.changes }}</router-link
         >
+        <div
+          v-if="portal.key === 'student'"
+          class="term-pill"
+          :class="termWindow?.state"
+          :title="termWindow?.tooltip"
+          aria-label="当前学期"
+        >
+          <template v-if="currentTerm">
+            <i class="term-pill-dot" aria-hidden="true" />
+            <span class="term-pill-name">{{ currentTerm.name }}</span>
+            <span v-if="termWindow" class="term-pill-sep" aria-hidden="true">·</span>
+            <span v-if="termWindow" class="term-pill-state">{{ termWindow.label }}</span>
+          </template>
+          <span v-else class="term-pill-name">{{ loadingTerms ? '读取学期…' : '暂无学期' }}</span>
+        </div>
         <el-select
+          v-else
           aria-label="当前学期"
           class="term-select"
           size="small"
@@ -275,6 +328,52 @@ async function logout() {
 .masthead-badge:hover {
   background: rgba(251, 191, 36, 0.3);
 }
+.term-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--cms-masthead-surface);
+  border: 1px solid var(--cms-masthead-border);
+  color: #e6f2f5;
+  font-size: 12.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.term-pill-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.24);
+  flex-shrink: 0;
+}
+.term-pill.upcoming .term-pill-dot {
+  background: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.24);
+}
+.term-pill.closed .term-pill-dot {
+  background: #94a3b8;
+  box-shadow: none;
+}
+.term-pill-name {
+  font-weight: 500;
+}
+.term-pill-sep {
+  opacity: 0.55;
+}
+.term-pill-state {
+  font-weight: 600;
+  color: #a7f3d0;
+}
+.term-pill.upcoming .term-pill-state {
+  color: #fde68a;
+}
+.term-pill.closed .term-pill-state {
+  color: #cbd5e1;
+}
 .term-select {
   width: 174px;
 }
@@ -367,6 +466,52 @@ main {
   .brand-role,
   .account-name {
     display: none;
+  }
+  .term-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: var(--cms-masthead-surface);
+    border: 1px solid var(--cms-masthead-border);
+    color: #e6f2f5;
+    font-size: 12.5px;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .term-pill-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.24);
+    flex-shrink: 0;
+  }
+  .term-pill.upcoming .term-pill-dot {
+    background: #fbbf24;
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.24);
+  }
+  .term-pill.closed .term-pill-dot {
+    background: #94a3b8;
+    box-shadow: none;
+  }
+  .term-pill-name {
+    font-weight: 500;
+  }
+  .term-pill-sep {
+    opacity: 0.55;
+  }
+  .term-pill-state {
+    font-weight: 600;
+    color: #a7f3d0;
+  }
+  .term-pill.upcoming .term-pill-state {
+    color: #fde68a;
+  }
+  .term-pill.closed .term-pill-state {
+    color: #cbd5e1;
   }
   .term-select {
     width: 150px;
