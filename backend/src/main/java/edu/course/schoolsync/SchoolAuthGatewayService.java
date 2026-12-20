@@ -49,12 +49,36 @@ public class SchoolAuthGatewayService {
                         .build();
     }
 
+    public enum SyncMode {
+        STUDENT_SYNC,
+        ADMIN_PROGRAMS
+    }
+
     public String createAuthSession(long runId, long studentId) {
+        return createSession(runId, studentId, SyncMode.STUDENT_SYNC, List.of());
+    }
+
+    public String createAdminProgramSession(long runId, long adminId, List<Integer> targetYears) {
+        return createSession(
+                runId, adminId, SyncMode.ADMIN_PROGRAMS, targetYears == null ? List.of() : List.copyOf(targetYears));
+    }
+
+    private String createSession(
+            long runId, long actorId, SyncMode mode, List<Integer> targetYears) {
         purgeExpired();
         String state = randomToken();
         String sessionId = randomToken();
         Instant expiresAt = Instant.now().plusSeconds(props.getAuthTtlSeconds());
-        AuthSession session = new AuthSession(runId, studentId, state, sessionId, new MemoryCookieJar(), expiresAt);
+        AuthSession session =
+                new AuthSession(
+                        runId,
+                        actorId,
+                        mode,
+                        targetYears,
+                        state,
+                        sessionId,
+                        new MemoryCookieJar(),
+                        expiresAt);
         byState.put(state, session);
         bySessionId.put(sessionId, session);
         return state;
@@ -97,9 +121,15 @@ public class SchoolAuthGatewayService {
     }
 
     public String buildCasLoginRedirect() {
+        return buildCasLoginRedirect(SyncMode.STUDENT_SYNC);
+    }
+
+    public String buildCasLoginRedirect(SyncMode mode) {
         String appTarget = props.getPortalBase() + "/appShow?appId=4770397878132218";
         String ehallLogin =
-                props.getPortalBase() + "/login?service=" + URLEncoder.encode(appTarget, StandardCharsets.UTF_8);
+                props.getPortalBase()
+                        + "/login?service="
+                        + URLEncoder.encode(appTarget, StandardCharsets.UTF_8);
         return "/authserver/login?service=" + URLEncoder.encode(ehallLogin, StandardCharsets.UTF_8);
     }
 
@@ -242,6 +272,8 @@ public class SchoolAuthGatewayService {
     public static final class AuthSession {
         public final long runId;
         public final long studentId;
+        public final SyncMode mode;
+        public final List<Integer> targetYears;
         public final String state;
         public final String sessionId;
         public final MemoryCookieJar jar;
@@ -250,12 +282,16 @@ public class SchoolAuthGatewayService {
         AuthSession(
                 long runId,
                 long studentId,
+                SyncMode mode,
+                List<Integer> targetYears,
                 String state,
                 String sessionId,
                 MemoryCookieJar jar,
                 Instant expiresAt) {
             this.runId = runId;
             this.studentId = studentId;
+            this.mode = mode;
+            this.targetYears = targetYears;
             this.state = state;
             this.sessionId = sessionId;
             this.jar = jar;

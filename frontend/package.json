@@ -7,10 +7,9 @@
   "scripts": {
     "dev": "corepack pnpm --parallel --filter \"@cms/*\" dev",
     "dev:student": "corepack pnpm --filter @cms/student dev",
-    "dev:teacher": "corepack pnpm --filter @cms/teacher dev",
     "dev:admin": "corepack pnpm --filter @cms/admin dev",
     "typecheck": "corepack pnpm -r --if-present typecheck",
-    "build": "corepack pnpm --filter @cms/student build && corepack pnpm --filter @cms/teacher build && corepack pnpm --filter @cms/admin build",
+    "build": "corepack pnpm --filter @cms/student build && corepack pnpm --filter @cms/admin build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

@@ -24,8 +24,18 @@ export const activityLabels = {
   SUBMIT_RESULT: '提交成绩',
   RETURN_RESULT: '退回成绩',
   CONFIRM_RESULT: '确认成绩',
-  REGISTER_RESULT: '教务登记成绩',
+  REGISTER_RESULT: '登记修读成绩',
   CORRECT_RESULT: '更正成绩',
+  REGISTER_ACCOUNT: '学生注册账号',
+  UPDATE_PROFILE: '更新个人资料',
+  CHANGE_EMAIL: '更换绑定邮箱',
+  CHANGE_PASSWORD: '修改登录密码',
+  RESET_PASSWORD_BY_EMAIL: '邮箱重置密码',
+  REVOKE_SESSIONS: '注销其他会话',
+  ADMIN_CREATE_ACCOUNT: '管理员新建账号',
+  ADMIN_UPDATE_ACCOUNT: '管理员编辑账号',
+  ADMIN_RESET_PASSWORD: '管理员重置密码',
+  ADMIN_TOGGLE_ACCOUNT_STATUS: '管理员变更账号状态',
 };
 export type ActivityAction = keyof typeof activityLabels;
 

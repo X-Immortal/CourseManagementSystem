@@ -1,7 +1,9 @@
 package edu.course.schoolsync;
 
 import edu.course.schoolsync.SchoolSyncModels.NjuBundle;
+import edu.course.schoolsync.SchoolSyncModels.ProgramCatalogBundle;
 import edu.course.schoolsync.SchoolSyncModels.RawOfferingRow;
+import edu.course.schoolsync.SchoolSyncModels.RawProgramCatalogItem;
 import edu.course.schoolsync.SchoolSyncModels.RawProgramScheme;
 import edu.course.schoolsync.SchoolSyncModels.RawTimetableRow;
 import edu.course.schoolsync.SchoolSyncModels.RawTranscriptRow;
@@ -50,7 +52,8 @@ public class NjuEhallClient {
             Map.of(
                     "wdkb", "4770397878132218",
                     "cjcx", "4768574631264620",
-                    "kcbcx", "4766960573884517");
+                    "kcbcx", "4766960573884517",
+                    "qxfacx", "4766860087431764");
 
     private static final Pattern TERM_NAME_PATTERN = Pattern.compile("(\\d{4}-\\d{4})学年\\s*第([12])学期");
     private static final Pattern TERM_CODE_PATTERN = Pattern.compile("^(\\d{4})-(\\d{4})-([12])$");
@@ -351,6 +354,104 @@ public class NjuEhallClient {
                 sources);
     }
 
+    /** 批量从南大 qxfacx（全校培养方案查询）拉取指定年级的本科培养方案目录。 */
+    public ProgramCatalogBundle fetchProgramCatalog(MemoryCookieJar jar, List<Integer> entryYears) {
+        OffsetDateTime fetchedAt = OffsetDateTime.now();
+        List<RawProgramCatalogItem> programs = new ArrayList<>();
+        List<SourceStatus> sources = new ArrayList<>();
+
+        activateApp(jar, "qxfacx");
+        int pageSize = 200;
+
+        for (Integer year : entryYears) {
+            if (year == null) continue;
+            String yearStr = String.valueOf(year);
+            int yearCount = 0;
+            try {
+                String qs =
+                        "[{\"name\":\"NJDM\",\"value\":\""
+                                + yearStr
+                                + "\",\"linkOpt\":\"and\",\"builder\":\"equal\"}]";
+                for (int page = 1; page <= 5; page++) {
+                    JsonNode resp =
+                            postJwapp(
+                                    jar,
+                                    "qxfacx",
+                                    "/qxfacx/modules/pyfacxepg/qxpyfacxzl.do",
+                                    Map.of(
+                                            "*json", "1",
+                                            "querySetting", qs,
+                                            "pageSize", String.valueOf(pageSize),
+                                            "pageNumber", String.valueOf(page)));
+                    List<JsonNode> rows = extractRows(resp);
+                    if (rows.isEmpty()) break;
+                    for (JsonNode r : rows) {
+                        String code = text(r, "PYFADM", "WID");
+                        String name = text(r, "PYFAMC");
+                        if (code.isEmpty() || name.isEmpty()) continue;
+                        String major = firstNonEmpty(text(r, "ZYMC", "ZYDM_DISPLAY"), extractMajorFromName(name));
+                        if (major.isEmpty()) major = name;
+                        Integer gradeYear = intOrNull(text(r, "NJDM", "XZNJ"));
+                        if (gradeYear == null) gradeYear = year;
+                        String studyType =
+                                inferStudyType(
+                                        firstNonEmpty(
+                                                text(r, "FAXZDM_DISPLAY", "PYLXDM_DISPLAY"),
+                                                text(r, "XLLXDM_DISPLAY", "XDLX_DISPLAY"),
+                                                ""),
+                                        name);
+                        BigDecimal minCredits = decimalOrZero(text(r, "ZSYQXFXSZ", "ZDXF", "YQXF"));
+                        String notes = firstNonEmpty(text(r, "XDYQ"), text(r, "PYMB"), "");
+                        programs.add(
+                                new RawProgramCatalogItem(
+                                        code, name, major, gradeYear, studyType, minCredits, notes));
+                        yearCount++;
+                    }
+                    int totalSize = extractTotalSize(resp, rows.size());
+                    if (rows.size() < pageSize || page * pageSize >= totalSize) {
+                        break;
+                    }
+                }
+                sources.add(
+                        new SourceStatus(
+                                "program-" + yearStr,
+                                yearStr + " 级培养方案",
+                                yearCount > 0 ? "ok" : "partial",
+                                yearCount,
+                                yearCount + " 个方案"));
+            } catch (Exception e) {
+                log.warn("读取 {} 级 qxfacx 培养方案失败: {}", yearStr, e.getMessage());
+                sources.add(
+                        new SourceStatus(
+                                "program-" + yearStr,
+                                yearStr + " 级培养方案",
+                                "error",
+                                yearCount,
+                                "读取失败：" + safeReason(e)));
+            }
+        }
+        return new ProgramCatalogBundle(fetchedAt, programs, sources);
+    }
+
+    private static String extractMajorFromName(String name) {
+        String cleaned = name.replaceFirst("^\\d{4}级", "");
+        cleaned =
+                cleaned.replaceAll("(本科|主修|辅修|双学位|培养方案|专业)$", "")
+                        .replaceAll("(主修|辅修|双学位)培养方案$", "")
+                        .trim();
+        return cleaned;
+    }
+
+    private static String inferStudyType(String raw, String name) {
+        String source = (raw == null ? "" : raw) + " " + (name == null ? "" : name);
+        if (source.contains("强基")) return "强基计划";
+        if (source.contains("辅修")) return "辅修";
+        if (source.contains("双学位")) return "双学位";
+        if (source.contains("拔尖")) return "拔尖计划";
+        if (raw != null && !raw.isBlank()) return raw.trim();
+        return "主修";
+    }
+
     private List<RawOfferingRow> fetchAllOfferings(MemoryCookieJar jar, String termCode) throws Exception {
         int pageSize = 999;
         JsonNode firstPage = queryKcbcxPage(jar, termCode, 1, pageSize);
@@ -443,10 +544,10 @@ public class NjuEhallClient {
 
     JsonNode postJwapp(MemoryCookieJar jar, String appKey, String path, Map<String, String> form) throws Exception {
         URI uri = URI.create(props.getAppBase() + "/jwapp/sys" + path);
-        HttpResponse<String> resp = sendPost(jar, uri, form);
+        HttpResponse<String> resp = sendPost(jar, appKey, uri, form);
         if (resp.statusCode() == 403 || resp.statusCode() == 302 || isHtmlError(resp.body())) {
             activateApp(jar, appKey);
-            resp = sendPost(jar, uri, form);
+            resp = sendPost(jar, appKey, uri, form);
         }
         if (resp.statusCode() != 200) {
             throw new IllegalStateException("HTTP " + resp.statusCode());
@@ -458,15 +559,29 @@ public class NjuEhallClient {
         return mapper.readTree(body);
     }
 
-    /** 通过 ehall.nju.edu.cn/appShow?appId=<id> 刷新 _WEU，解决跨子应用 HTTP 403。 */
+    /** 通过 appShow 或子应用入口页刷新 _WEU，解决跨子应用 HTTP 403。 */
     public void activateApp(MemoryCookieJar jar, String appKey) {
-        String appId = discoverAppId(jar, appKey);
-        if (appId == null || appId.isBlank()) {
-            return;
+        List<String> appIds = discoverAppIds(jar, appKey);
+        for (String appId : appIds) {
+            URI startUri =
+                    URI.create(
+                            props.getPortalBase()
+                                    + "/appShow?appId="
+                                    + URLEncoder.encode(appId, StandardCharsets.UTF_8));
+            URI landed = followAppRedirects(jar, startUri);
+            if (landed != null && landed.toString().contains("/jwapp/sys/" + appKey + "/")) {
+                log.info("appShow 成功激活 {} (appId={})", appKey, appId);
+                return;
+            }
         }
+        followAppRedirects(
+                jar, URI.create(props.getAppBase() + "/jwapp/sys/" + appKey + "/*default/index.do"));
+    }
+
+    private URI followAppRedirects(MemoryCookieJar jar, URI startUri) {
         try {
-            URI current = URI.create(props.getPortalBase() + "/appShow?appId=" + URLEncoder.encode(appId, StandardCharsets.UTF_8));
-            for (int hop = 0; hop < 6; hop++) {
+            URI current = startUri;
+            for (int hop = 0; hop < 8; hop++) {
                 if (!jar.isHostAllowed(current.getHost())) {
                     break;
                 }
@@ -479,62 +594,88 @@ public class NjuEhallClient {
                 if (!cookie.isEmpty()) {
                     req.header("Cookie", cookie);
                 }
-                HttpResponse<String> resp = http.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                HttpResponse<String> resp =
+                        http.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
                 jar.ingestSetCookieHeaders(current, resp.headers().allValues("set-cookie"));
                 if (resp.statusCode() >= 300 && resp.statusCode() < 400) {
                     String location = resp.headers().firstValue("location").orElse("");
                     if (location.isEmpty()) break;
                     current = current.resolve(location);
                 } else {
-                    break;
+                    return current;
                 }
             }
+            return current;
         } catch (Exception e) {
-            log.debug("appShow 预热 {} 跳过: {}", appKey, e.getMessage());
+            log.debug("appShow 预热 {} 跳过: {}", startUri, e.getMessage());
+            return null;
         }
     }
 
-    private String discoverAppId(MemoryCookieJar jar, String appKey) {
+    private List<String> discoverAppIds(MemoryCookieJar jar, String appKey) {
         String known = KNOWN_APP_IDS.get(appKey);
         if (known != null) {
-            return known;
+            return List.of(known);
         }
-        try {
-            URI uri =
-                    URI.create(
-                            props.getPortalBase()
-                                    + "/jsonp/ywtb/searchAppAndService?keyword="
-                                    + URLEncoder.encode(appKey, StandardCharsets.UTF_8));
-            if (!jar.isHostAllowed(uri.getHost())) {
-                return null;
-            }
-            HttpRequest.Builder req =
-                    HttpRequest.newBuilder(uri)
-                            .timeout(Duration.ofMillis(props.getReadTimeoutMs()))
-                            .header("User-Agent", USER_AGENT)
-                            .GET();
-            String cookie = jar.cookieHeaderFor(uri);
-            if (!cookie.isEmpty()) {
-                req.header("Cookie", cookie);
-            }
-            HttpResponse<String> resp = http.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            jar.ingestSetCookieHeaders(uri, resp.headers().allValues("set-cookie"));
-            if (resp.statusCode() == 200) {
-                JsonNode root = mapper.readTree(resp.body());
-                for (JsonNode row : extractRows(root)) {
-                    String url = text(row, "openUrl", "appUrl", "url");
-                    if (url.contains("/jwapp/sys/" + appKey + "/")) {
-                        String id = text(row, "appId", "wid", "id");
-                        if (!id.isEmpty()) return id;
+        List<String> keywords =
+                "qxfacx".equals(appKey)
+                        ? List.of("本-培养方案查询", "培养方案查询", "培养方案")
+                        : List.of(appKey);
+        var discovered = new java.util.LinkedHashSet<String>();
+        for (String keyword : keywords) {
+            try {
+                URI uri =
+                        URI.create(
+                                props.getPortalBase()
+                                        + "/jsonp/ywtb/searchAppAndService?searchKey="
+                                        + URLEncoder.encode(keyword, StandardCharsets.UTF_8));
+                if (!jar.isHostAllowed(uri.getHost())) {
+                    break;
+                }
+                HttpRequest.Builder req =
+                        HttpRequest.newBuilder(uri)
+                                .timeout(Duration.ofMillis(props.getReadTimeoutMs()))
+                                .header("User-Agent", USER_AGENT)
+                                .GET();
+                String cookie = jar.cookieHeaderFor(uri);
+                if (!cookie.isEmpty()) {
+                    req.header("Cookie", cookie);
+                }
+                HttpResponse<String> resp =
+                        http.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                jar.ingestSetCookieHeaders(uri, resp.headers().allValues("set-cookie"));
+                if (resp.statusCode() == 200) {
+                    JsonNode root = mapper.readTree(resp.body());
+                    JsonNode appList = root.path("data").path("appList");
+                    if (appList.isArray()) {
+                        for (JsonNode row : appList) {
+                            String id = text(row, "appId", "wid", "id");
+                            String appName = text(row, "appName", "name");
+                            if (!id.isEmpty()) {
+                                log.info("发现大厅应用候选: appName={}, appId={}", appName, id);
+                                discovered.add(id);
+                            }
+                        }
+                    }
+                    for (JsonNode row : extractRows(root)) {
+                        String url = text(row, "openUrl", "appUrl", "url");
+                        if (url.contains("/jwapp/sys/" + appKey + "/")) {
+                            String id = text(row, "appId", "wid", "id");
+                            if (!id.isEmpty()) discovered.add(id);
+                        }
                     }
                 }
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
         }
-        return null;
+        if ("qxfacx".equals(appKey)) {
+            discovered.add("7168614501014214");
+        }
+        return new ArrayList<>(discovered);
     }
 
-    private HttpResponse<String> sendPost(MemoryCookieJar jar, URI uri, Map<String, String> form) throws Exception {
+    private HttpResponse<String> sendPost(
+            MemoryCookieJar jar, String appKey, URI uri, Map<String, String> form) throws Exception {
         if (!jar.isHostAllowed(uri.getHost())) {
             throw new IllegalArgumentException("禁止访问非白名单主机: " + uri.getHost());
         }
@@ -549,6 +690,8 @@ public class NjuEhallClient {
                 HttpRequest.newBuilder(uri)
                         .timeout(Duration.ofMillis(props.getReadTimeoutMs()))
                         .header("User-Agent", USER_AGENT)
+                        .header("Origin", props.getAppBase())
+                        .header("Referer", props.getAppBase() + "/jwapp/sys/" + appKey + "/*default/index.do")
                         .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                         .header("X-Requested-With", "XMLHttpRequest")
                         .header("Accept", "application/json, text/javascript, */*; q=0.01")

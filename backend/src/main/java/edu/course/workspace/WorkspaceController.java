@@ -54,4 +54,13 @@ class WorkspaceController {
         boolean more = entries.size() > 25;
         return new WorkspaceMapper.Page(more ? entries.subList(0, 25) : entries, more);
     }
+
+    @GetMapping("/admin/overview")
+    WorkspaceMapper.AdminOverview adminOverview(
+            @AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Long termId) {
+        var stats = mapper.overviewStats(termId);
+        var entries = mapper.activity(Actor.id(jwt), Role.ADMIN.name(), null, "", null, 0);
+        var recent = entries.size() > 8 ? entries.subList(0, 8) : entries;
+        return new WorkspaceMapper.AdminOverview(stats, recent);
+    }
 }

@@ -65,7 +65,7 @@ watch(termId, () => {
 const titles = {
   register: '直接登记并确认',
   confirm: '确认修读结果',
-  return: '退回教师修改',
+  return: '退回修改',
   correct: '更正已确认结果',
 };
 function open(mode: Operation, row: Entry | null = null) {

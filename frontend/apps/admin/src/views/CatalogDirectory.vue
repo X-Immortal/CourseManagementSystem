@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { ElButton, ElDialog, ElInput, ElInputNumber, ElTable, ElTableColumn } from 'element-plus';
+import {
+  ElButton,
+  ElDialog,
+  ElInput,
+  ElInputNumber,
+  ElPagination,
+  ElTable,
+  ElTableColumn,
+} from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { usePortal } from '@cms/shared';
 import { catalogApi, localDateTime, type Course, type Term } from '@cms/shared/teaching/catalog';
@@ -21,6 +29,8 @@ const {
 );
 const { busy, failure, run } = useTeachingAction();
 const query = ref('');
+const page = ref(1);
+const pageSize = ref(20);
 const dialog = ref(false);
 const course = ref({
   id: 0,
@@ -39,15 +49,26 @@ const term = ref({
   enrollmentOpens: '',
   enrollmentCloses: '',
 });
-const courses = computed(
-  () =>
-    directory.value?.courses.filter((c) =>
-      (c.code + c.name + c.department + c.category).includes(query.value.trim()),
-    ) ?? [],
-);
+const courses = computed(() => {
+  const needle = query.value.trim().toLowerCase();
+  return (
+    directory.value?.courses.filter(
+      (c) =>
+        !needle || (c.code + c.name + c.department + c.category).toLowerCase().includes(needle),
+    ) ?? []
+  );
+});
+const pagedCourses = computed(() => {
+  const start = (page.value - 1) * pageSize.value;
+  return courses.value.slice(start, start + pageSize.value);
+});
 watch([() => props.mode, portal.termId], () => {
   dialog.value = false;
   query.value = '';
+  page.value = 1;
+});
+watch(query, () => {
+  page.value = 1;
 });
 
 function editCourse(item?: Course) {
@@ -91,10 +112,13 @@ function save() {
 <template>
   <section class="teaching-card teaching-stack">
     <div class="teaching-head">
-      <h3>{{ mode === 'courses' ? '课程目录' : '学期与补选轮次' }}</h3>
-      <el-button type="primary" @click="mode === 'courses' ? editCourse() : editTerm()">{{
-        mode === 'courses' ? '新增课程' : '新增学期'
-      }}</el-button>
+      <h3>
+        {{
+          mode === 'courses'
+            ? `课程目录（共 ${courses.length} 门）`
+            : `学期列表（共 ${directory?.terms.length ?? 0} 个）`
+        }}
+      </h3>
     </div>
     <div v-if="error" role="alert" class="teaching-error">
       {{ error }} <el-button @click="reload">重试</el-button>
@@ -106,7 +130,7 @@ function save() {
         aria-label="查找课程"
         placeholder="搜索课号、课名、单位或类别"
       />
-      <el-table v-if="!error" :data="courses" empty-text="没有匹配的课程" row-key="id">
+      <el-table v-if="!error" :data="pagedCourses" empty-text="没有匹配的课程" row-key="id">
         <el-table-column prop="code" label="课程号" min-width="110" />
         <el-table-column prop="name" label="课程名称" min-width="160" />
         <el-table-column prop="department" label="开课单位" min-width="140" />
@@ -119,6 +143,15 @@ function save() {
           >
         </el-table-column>
       </el-table>
+      <div v-if="!error && courses.length > 0" style="display: flex; justify-content: flex-end">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :page-sizes="[20, 50, 100]"
+          :total="courses.length"
+          layout="total, sizes, prev, pager, next"
+        />
+      </div>
     </template>
     <el-table v-else-if="!error" :data="directory?.terms ?? []" empty-text="暂无学期" row-key="id">
       <el-table-column prop="name" label="学期" min-width="160" />

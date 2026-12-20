@@ -44,6 +44,14 @@ services:
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
       SCHOOL_SYNC_MODE: ${SCHOOL_SYNC_MODE:-live}
       APP_CAPTCHA_EXPOSE_DEV_CODE: ${APP_CAPTCHA_EXPOSE_DEV_CODE:-true}
+      APP_MAIL_MODE: ${APP_MAIL_MODE:-log}
+      APP_MAIL_FROM: ${APP_MAIL_FROM:-noreply@course-system.local}
+      APP_MAIL_SMTP_HOST: ${APP_MAIL_SMTP_HOST:-}
+      APP_MAIL_SMTP_PORT: ${APP_MAIL_SMTP_PORT:-587}
+      APP_MAIL_SMTP_USERNAME: ${APP_MAIL_SMTP_USERNAME:-}
+      APP_MAIL_SMTP_PASSWORD: ${APP_MAIL_SMTP_PASSWORD:-}
+      APP_MAIL_SMTP_STARTTLS: ${APP_MAIL_SMTP_STARTTLS:-true}
+      APP_MAIL_SMTP_SSL: ${APP_MAIL_SMTP_SSL:-false}
     depends_on:
       postgres:
         condition: service_healthy
