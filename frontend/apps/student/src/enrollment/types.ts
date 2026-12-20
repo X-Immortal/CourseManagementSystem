@@ -259,6 +259,25 @@ export const actionLabel: Record<EventRow['action'], string> = {
   ADMIN_CANCEL_SECTION_DROP: '停开撤销',
 };
 export const days = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+export interface PeriodTime {
+  period: number;
+  start: string;
+  end: string;
+}
+export const PERIOD_TIMES: readonly PeriodTime[] = [
+  { period: 1, start: '08:00', end: '08:50' },
+  { period: 2, start: '09:00', end: '09:50' },
+  { period: 3, start: '10:10', end: '11:00' },
+  { period: 4, start: '11:10', end: '12:00' },
+  { period: 5, start: '14:00', end: '14:50' },
+  { period: 6, start: '15:00', end: '15:50' },
+  { period: 7, start: '16:10', end: '17:00' },
+  { period: 8, start: '17:10', end: '18:00' },
+  { period: 9, start: '18:30', end: '19:20' },
+  { period: 10, start: '19:30', end: '20:20' },
+  { period: 11, start: '20:30', end: '21:20' },
+  { period: 12, start: '21:30', end: '22:20' },
+];
 export type WeekParity = 'ALL' | 'ODD' | 'EVEN';
 export function weekParity(weeks: number[]): WeekParity {
   if (weeks.length < 2) return 'ALL';

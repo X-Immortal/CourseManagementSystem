@@ -8,10 +8,13 @@ const props = defineProps<{
   hovered?: Entry | null;
   termId: number | null;
   disabled?: boolean;
+  activeWeekday?: string;
+  activePeriod?: string;
 }>();
 
 const emit = defineEmits<{
   drop: [sectionId: number];
+  pickSlot: [weekday: number, period: number];
 }>();
 
 const dayLabels = ['一', '二', '三', '四', '五', '六', '日'];
@@ -60,6 +63,43 @@ const hoveredStatus = computed(() => {
   if (cross) return { text: '相邻节次跨校区', tone: 'warn' as const };
   return { text: '无时间冲突', tone: 'ok' as const };
 });
+
+const activeSlotLabel = computed(() => {
+  const wd = Number(props.activeWeekday);
+  const p = Number(props.activePeriod);
+  if (!Number.isInteger(wd) || wd < 1 || wd > 7 || !Number.isInteger(p) || p < 1 || p > 12) {
+    return '';
+  }
+  return `周${dayLabels[wd - 1]} 第 ${p} 节`;
+});
+
+const conflictAlerts = computed(() =>
+  (props.hovered?.check.schedule ?? []).filter((a) => a.kind === 'CONFLICT'),
+);
+
+function isConflictSourceBlock(block: ScheduleBlock, dayIndex: number) {
+  if (block.kind !== 'official' || !block.sectionId || !conflictAlerts.value.length) return false;
+  const weekday = dayIndex + 1;
+  return conflictAlerts.value.some(
+    (a) =>
+      a.sectionId === block.sectionId &&
+      a.weekday === weekday &&
+      a.firstPeriod <= block.meeting.lastPeriod &&
+      a.lastPeriod >= block.meeting.firstPeriod,
+  );
+}
+
+function isSlotActive(dayIndex: number, period: number) {
+  return (
+    String(dayIndex + 1) === (props.activeWeekday || '') &&
+    String(period) === (props.activePeriod || '')
+  );
+}
+
+function onSlotClick(dayIndex: number, period: number) {
+  if (dropMode.value || props.disabled) return;
+  emit('pickSlot', dayIndex + 1, period);
+}
 
 function isConflictBlock(
   dayIndex: number,
@@ -125,7 +165,9 @@ function onNonFixedDrop(sectionId: number) {
 
     <div
       class="mini-tt-status"
-      :class="dropMode ? 'drop' : (hoveredStatus?.tone ?? 'idle')"
+      :class="
+        dropMode ? 'drop' : hoveredStatus ? hoveredStatus.tone : activeSlotLabel ? 'slot' : 'idle'
+      "
       role="status"
     >
       <template v-if="dropMode">
@@ -135,7 +177,11 @@ function onNonFixedDrop(sectionId: number) {
         <span class="mini-tt-hover-name">{{ hovered.section.name }}</span>
         <span class="mini-tt-badge">{{ hoveredStatus.text }}</span>
       </template>
-      <span v-else class="mini-tt-hint">悬停左侧教学班，实时预览时间段与冲突</span>
+      <template v-else-if="activeSlotLabel">
+        <span class="mini-tt-hint">已按空位筛选：{{ activeSlotLabel }}</span>
+        <span class="mini-tt-badge">再点取消</span>
+      </template>
+      <span v-else class="mini-tt-hint">悬停教学班预览冲突 · 点击空白格按空位找课</span>
     </div>
 
     <div class="mini-grid" :style="{ '--cols': visibleDays.length }">
@@ -149,6 +195,24 @@ function onNonFixedDrop(sectionId: number) {
           class="mini-hours"
           :style="{ gridTemplateColumns: 'repeat(' + day.gridCols + ', minmax(0, 1fr))' }"
         >
+          <button
+            v-for="p in 12"
+            :key="`slot-${index}-${p}`"
+            type="button"
+            class="mini-slot-cell"
+            :class="{ active: isSlotActive(index, p), disabled: dropMode || disabled }"
+            :disabled="dropMode || disabled"
+            :aria-label="`查找周${dayLabels[index]}第${p}节空闲课程`"
+            :title="
+              dropMode
+                ? undefined
+                : isSlotActive(index, p)
+                  ? `取消按周${dayLabels[index]}第${p}节筛选`
+                  : `点击查找周${dayLabels[index]}第${p}节无冲突课程`
+            "
+            :style="{ gridRow: String(p), gridColumn: '1 / -1' }"
+            @click="onSlotClick(index, p)"
+          />
           <div
             v-for="block in day.entries"
             :key="block.id"
@@ -157,6 +221,7 @@ function onNonFixedDrop(sectionId: number) {
               block.kind,
               block.parity !== 'ALL' ? 'parity-' + block.parity.toLowerCase() : '',
               dropMode && block.kind === 'official' ? 'droppable' : '',
+              isConflictSourceBlock(block, index) ? 'conflict-source' : '',
               block.kind === 'candidate' &&
               isConflictBlock(
                 index,
@@ -372,6 +437,11 @@ function onNonFixedDrop(sectionId: number) {
   background: var(--cms-warning-bg);
   color: var(--cms-warning);
 }
+.mini-tt-status.slot {
+  background: var(--cms-primary-soft);
+  color: var(--cms-primary);
+  font-weight: 500;
+}
 .mini-tt-hover-name {
   font-weight: 600;
   color: var(--cms-text-primary);
@@ -422,6 +492,7 @@ function onNonFixedDrop(sectionId: number) {
   border-top: 1px solid var(--cms-grid-line);
 }
 .mini-hours {
+  position: relative;
   display: grid;
   grid-template-rows: repeat(12, var(--mp));
   background: repeating-linear-gradient(
@@ -430,8 +501,58 @@ function onNonFixedDrop(sectionId: number) {
     transparent 1px var(--mp)
   );
 }
+.mini-slot-cell {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.mini-slot-cell:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cms-primary) 12%, transparent);
+}
+.mini-slot-cell:hover:not(:disabled)::after {
+  content: '+';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cms-primary);
+}
+.mini-slot-cell.active {
+  background: color-mix(in srgb, var(--cms-primary) 20%, transparent);
+  box-shadow: inset 0 0 0 1px var(--cms-primary);
+}
+.mini-slot-cell.active::after {
+  content: '✓';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--cms-primary);
+}
+.mini-slot-cell.active:hover:not(:disabled) {
+  background: var(--cms-danger-bg);
+  box-shadow: inset 0 0 0 1px var(--cms-danger);
+}
+.mini-slot-cell.active:hover:not(:disabled)::after {
+  content: '×';
+  font-size: 12px;
+  color: var(--cms-danger);
+}
+.mini-slot-cell.disabled {
+  cursor: default;
+}
 .mini-block {
   position: relative;
+  z-index: 2;
   min-height: 0;
   margin: 1px;
   padding: 2px 3px 11px;
@@ -492,6 +613,26 @@ function onNonFixedDrop(sectionId: number) {
   background: var(--cms-danger-bg);
   border: 1px dashed var(--cms-danger);
   color: var(--cms-danger);
+}
+.mini-block.official.conflict-source {
+  z-index: 3;
+  box-shadow:
+    0 0 0 2px var(--cms-danger),
+    0 2px 8px color-mix(in srgb, var(--cms-danger) 28%, transparent);
+  animation: mini-conflict-pulse 1.1s ease-in-out infinite;
+}
+@keyframes mini-conflict-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--cms-danger),
+      0 2px 6px color-mix(in srgb, var(--cms-danger) 24%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px var(--cms-danger),
+      0 0 12px color-mix(in srgb, var(--cms-danger) 42%, transparent);
+  }
 }
 .mini-block.official.droppable {
   cursor: pointer;

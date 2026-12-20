@@ -1,8 +1,17 @@
 <script setup lang="ts">
-import { ElAlert, ElButton, ElOption, ElSelect, ElTabPane, ElTabs, ElTag } from 'element-plus';
+import {
+  ElAlert,
+  ElButton,
+  ElInput,
+  ElOption,
+  ElSelect,
+  ElTabPane,
+  ElTabs,
+  ElTag,
+} from 'element-plus';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { useStudentProgress, type RecordFilter } from '../progress/useStudentProgress';
+import { useStudentProgress } from '../progress/useStudentProgress';
 import CategoryTreeNode, { type CategoryTreeItem } from '../progress/CategoryTreeNode.vue';
 import {
   contributionStatusLabels,
@@ -12,6 +21,7 @@ import {
   type Confirmed,
 } from '@cms/shared/progress';
 
+const progressState = useStudentProgress();
 const {
   data,
   error,
@@ -27,7 +37,10 @@ const {
   zeroContribution,
   drill,
   filterRecords,
-} = useStudentProgress();
+} = progressState;
+const recordKeyword = progressState.recordKeyword ?? ref('');
+const recordTerm = progressState.recordTerm ?? ref('');
+const recordTerms = progressState.recordTerms ?? computed<string[]>(() => []);
 
 const route = useRoute();
 const onlyIncomplete = ref(false);
@@ -231,6 +244,76 @@ const studyingPercent = computed(() => {
   return Math.min(100, Math.round(((completed + studying) / min) * 100));
 });
 
+const projectedCredits = computed(() => {
+  if (!data.value) return 0;
+  return Number(
+    (data.value.counts.completedCredits + data.value.counts.studyingCredits).toFixed(2),
+  );
+});
+
+const topModules = computed(() =>
+  fullTree.value.map((n) => {
+    const item = n.item;
+    const done = item.counts.completedCredits;
+    const studying = item.counts.studyingCredits;
+    const target = item.minCredits;
+    const donePct = isSatisfied(item)
+      ? 100
+      : target > 0
+        ? Math.min(100, Math.round((done / target) * 100))
+        : item.minCourses > 0
+          ? Math.min(100, Math.round((item.counts.completedCourses / item.minCourses) * 100))
+          : 0;
+    const projPct = isSatisfied(item)
+      ? 100
+      : target > 0
+        ? Math.min(100, Math.round(((done + studying) / target) * 100))
+        : donePct;
+    return {
+      id: item.id,
+      name: item.name,
+      satisfied: isSatisfied(item),
+      advisory: item.requirementLevel === 'ADVISORY',
+      done,
+      studying,
+      target,
+      remainingCredits: item.counts.remainingCredits,
+      remainingCourses: item.counts.remainingCourses,
+      donePct,
+      projPct,
+    };
+  }),
+);
+
+const recordStats = computed(() => {
+  const list = records.value;
+  let totalContribution = 0;
+  let weightedSum = 0;
+  let scoredCredits = 0;
+  let scoredCount = 0;
+  for (const r of list) {
+    totalContribution += r.totalCreditContribution;
+    if (r.score !== null && Number.isFinite(r.score) && r.catalogCredits > 0) {
+      weightedSum += r.score * r.catalogCredits;
+      scoredCredits += r.catalogCredits;
+      scoredCount += 1;
+    }
+  }
+  return {
+    count: list.length,
+    totalContribution: Number(totalContribution.toFixed(2)),
+    scoredCount,
+    weightedAvg: scoredCredits > 0 ? (weightedSum / scoredCredits).toFixed(2) : null,
+  };
+});
+
+function clearRecordFilters() {
+  selectedCategory.value = null;
+  recordFilter.value = 'all';
+  recordKeyword.value = '';
+  recordTerm.value = '';
+}
+
 function search(categoryId?: number, courseId?: number) {
   const query: Record<string, string> = { termId: String(termId.value) };
   if (categoryId) query.categoryId = String(categoryId);
@@ -254,9 +337,6 @@ function recordTag(status: Confirmed['contributionStatus']) {
       : status === 'FAILED'
         ? 'info'
         : 'warning';
-}
-function setRecordFilter(value: RecordFilter) {
-  recordFilter.value = value;
 }
 </script>
 
@@ -283,12 +363,49 @@ function setRecordFilter(value: RecordFilter) {
           <div v-if="data.version" class="overview-credits cms-tabular">
             <strong>{{ data.counts.completedCredits }}</strong>
             <span class="muted"> / {{ data.version.minCredits }} 学分（{{ totalPercent }}%）</span>
+            <span v-if="data.counts.studyingCredits > 0" class="projected-pill">
+              含在修预计 {{ projectedCredits }}（{{ studyingPercent }}%）
+            </span>
           </div>
         </div>
 
         <div v-if="data.version" class="overall-bar" aria-hidden="true">
           <div class="overall-bar-studying" :style="{ width: studyingPercent + '%' }" />
           <div class="overall-bar-done" :style="{ width: totalPercent + '%' }" />
+        </div>
+
+        <div v-if="topModules.length" class="module-grid" aria-label="各培养模块达成概览">
+          <button
+            v-for="m in topModules"
+            :key="m.id"
+            type="button"
+            class="module-card"
+            :class="{
+              done: m.satisfied,
+              advisory: m.advisory,
+              focused: focusedCategoryId === m.id,
+            }"
+            @click="focusTargetCategory(m.id, null)"
+          >
+            <div class="module-card-head">
+              <span class="module-name">{{ m.name }}</span>
+              <span class="module-pct cms-tabular">{{ m.donePct }}%</span>
+            </div>
+            <div class="module-bar" aria-hidden="true">
+              <div class="module-bar-proj" :style="{ width: m.projPct + '%' }" />
+              <div class="module-bar-done" :style="{ width: m.donePct + '%' }" />
+            </div>
+            <div class="module-card-foot cms-tabular">
+              <span>{{ m.done }} / {{ m.target }} 分</span>
+              <span v-if="m.satisfied" class="module-status ok">已达标</span>
+              <span v-else-if="m.remainingCredits > 0" class="module-status">
+                缺 {{ m.remainingCredits }} 分
+              </span>
+              <span v-else-if="m.remainingCourses > 0" class="module-status">
+                缺 {{ m.remainingCourses }} 门
+              </span>
+            </div>
+          </button>
         </div>
 
         <div class="overview-foot">
@@ -319,12 +436,6 @@ function setRecordFilter(value: RecordFilter) {
             </span>
           </div>
           <div class="quick">
-            <el-button size="small" link type="primary" @click="filterRecords('unmatched')">
-              暂无对应规则 {{ data.pendingRecognition }} 门
-            </el-button>
-            <el-button size="small" link type="primary" @click="filterRecords('zero')">
-              零贡献记录 {{ zeroContribution }} 门
-            </el-button>
             <el-button
               size="small"
               link
@@ -336,6 +447,24 @@ function setRecordFilter(value: RecordFilter) {
               "
             >
               全部已确认记录 {{ data.confirmed.length }} 门
+            </el-button>
+            <el-button
+              size="small"
+              link
+              type="primary"
+              title="已通过但当前培养方案中没有对应归属规则的课程（如跨校/特殊课程或未配置规则的个案）"
+              @click="filterRecords('unmatched')"
+            >
+              暂无对应规则 {{ data.pendingRecognition }} 门
+            </el-button>
+            <el-button
+              size="small"
+              link
+              type="primary"
+              title="已通过但对毕业总学分贡献为 0 的记录（如重修/重复通过、超出同类学分或门数上限如第 5 门体育、或仅满足条件不额外加分的项目）"
+              @click="filterRecords('zero')"
+            >
+              零贡献记录 {{ zeroContribution }} 门
             </el-button>
           </div>
         </div>
@@ -405,22 +534,44 @@ function setRecordFilter(value: RecordFilter) {
           <el-tab-pane name="current" :label="`本学期在修 (${data.studying.length})`">
             <p v-if="!data.studying.length" class="muted">本学期暂无在修课程。</p>
             <article v-for="s in data.studying" :key="s.sectionId" class="studying-row">
-              <strong>{{ s.name }}</strong>
-              <span class="muted">
-                {{ s.code }} · {{ s.classCode }}班 · {{ s.credits }} 学分 ·
-                {{ s.pendingConfirmation ? '成绩待确认' : '正式在修' }} ·
-                {{ s.source === 'ASSIGNED' ? '指选' : s.source === 'REQUIRED' ? '必选' : '自选' }}
-              </span>
+              <div class="studying-main">
+                <strong>{{ s.name }}</strong>
+                <span class="muted cms-mono">{{ s.code }} · {{ s.classCode }}班</span>
+                <el-tag size="small" effect="plain" type="success">
+                  {{ s.source === 'ASSIGNED' ? '指选' : s.source === 'REQUIRED' ? '必选' : '自选' }}
+                </el-tag>
+                <el-tag
+                  size="small"
+                  effect="plain"
+                  :type="s.pendingConfirmation ? 'warning' : 'info'"
+                >
+                  {{ s.pendingConfirmation ? '成绩待确认' : '正式在修' }}
+                </el-tag>
+              </div>
+              <div class="studying-side">
+                <span class="muted cms-tabular">{{ s.credits }} 学分</span>
+                <router-link :to="{ path: '/timetable', query: { termId } }"
+                  >查看课表 →</router-link
+                >
+              </div>
             </article>
           </el-tab-pane>
 
           <el-tab-pane name="results" label="已确认修读记录">
             <div class="filters">
+              <el-input
+                v-model="recordKeyword"
+                size="small"
+                clearable
+                placeholder="搜索课号或课程名"
+                aria-label="搜索已确认课程"
+                style="width: 200px"
+              />
               <el-select
                 :model-value="selectedCategory ?? ''"
                 size="small"
                 aria-label="类别"
-                style="width: 260px"
+                style="width: 220px"
                 @update:model-value="
                   (val) => (selectedCategory = typeof val === 'number' ? val : null)
                 "
@@ -429,10 +580,22 @@ function setRecordFilter(value: RecordFilter) {
                 <el-option v-for="c in data.categories" :key="c.id" :value="c.id" :label="c.path" />
               </el-select>
               <el-select
+                v-if="recordTerms.length"
+                v-model="recordTerm"
+                size="small"
+                clearable
+                aria-label="学期"
+                placeholder="全部学期"
+                style="width: 150px"
+              >
+                <el-option value="" label="全部学期" />
+                <el-option v-for="t in recordTerms" :key="t" :value="t" :label="t" />
+              </el-select>
+              <el-select
                 v-model="recordFilter"
                 size="small"
                 aria-label="贡献情况"
-                style="width: 170px"
+                style="width: 150px"
               >
                 <el-option value="all" label="全部记录" />
                 <el-option value="counted" label="有效计入" />
@@ -440,16 +603,30 @@ function setRecordFilter(value: RecordFilter) {
                 <el-option value="unmatched" label="暂无对应规则" />
               </el-select>
               <el-button
-                v-if="recordFilter !== 'all' || selectedCategory"
+                v-if="recordFilter !== 'all' || selectedCategory || recordKeyword || recordTerm"
                 size="small"
                 link
                 type="primary"
-                @click="
-                  selectedCategory = null;
-                  setRecordFilter('all');
-                "
+                @click="clearRecordFilters"
                 >清除筛选</el-button
               >
+            </div>
+
+            <div v-if="records.length" class="record-summary-bar cms-tabular">
+              <span
+                >当前显示 <strong>{{ recordStats.count }}</strong> 门</span
+              >
+              <span class="dot">·</span>
+              <span
+                >实计总学分 <strong>{{ recordStats.totalContribution }}</strong></span
+              >
+              <template v-if="recordStats.weightedAvg">
+                <span class="dot">·</span>
+                <span>
+                  百分制学分加权均分 <strong>{{ recordStats.weightedAvg }}</strong>
+                  <small class="muted">（{{ recordStats.scoredCount }} 门参与）</small>
+                </span>
+              </template>
             </div>
 
             <p v-if="!records.length" class="muted">截至所选学期，当前条件下暂无确认记录。</p>
@@ -564,9 +741,124 @@ function setRecordFilter(value: RecordFilter) {
   font-size: 16px;
   color: var(--cms-text-primary);
 }
+.overview-credits {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .overview-credits strong {
   font-size: 20px;
   color: var(--cms-primary);
+}
+.projected-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cms-primary-soft);
+  color: var(--cms-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.module-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.module-card {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--cms-border-subtle);
+  background: var(--cms-bg-subtle);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.module-card:hover,
+.module-card.focused {
+  border-color: var(--cms-primary);
+  background: color-mix(in srgb, var(--cms-primary-soft) 55%, var(--cms-bg-surface));
+}
+.module-card.done {
+  border-color: rgba(22, 163, 74, 0.25);
+}
+.module-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.module-name {
+  font-weight: 600;
+  color: var(--cms-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.module-pct {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cms-primary);
+  flex-shrink: 0;
+}
+.module-bar {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+.module-bar-proj {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(9, 105, 96, 0.3);
+}
+.module-bar-done {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--cms-primary);
+}
+.module-card.done .module-bar-done {
+  background: var(--cms-success);
+}
+.module-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--cms-text-secondary);
+}
+.module-status.ok {
+  color: var(--cms-success);
+  font-weight: 600;
+}
+.studying-main,
+.studying-side {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.record-summary-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  background: var(--cms-bg-subtle);
+  font-size: 12.5px;
+  color: var(--cms-text-secondary);
+}
+.record-summary-bar strong {
+  color: var(--cms-text-primary);
 }
 .overall-bar {
   position: relative;

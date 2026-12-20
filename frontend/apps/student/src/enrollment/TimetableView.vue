@@ -34,19 +34,6 @@ const credits = computed(() => official.value.reduce((sum, e) => sum + e.section
 const unscheduled = computed(() => official.value.filter((e) => e.section.timeKind !== 'FIXED'));
 const unreadCount = computed(() => notices.value.filter((n) => n.unread).length);
 
-const currentWeekInfo = computed(() => {
-  const t = term.value;
-  if (!t?.startsOn) return { inTerm: false, label: '整学期概览' };
-  const start = new Date(`${t.startsOn}T00:00:00`);
-  if (Number.isNaN(start.getTime())) return { inTerm: false, label: '整学期概览' };
-  const diffDays = Math.floor((Date.now() - start.getTime()) / 86_400_000);
-  const week = Math.floor(diffDays / 7) + 1;
-  if (week >= 1 && week <= t.weekCount) {
-    return { inTerm: true, label: `第 ${week} 教学周` };
-  }
-  return { inTerm: false, label: '当前不在教学周内' };
-});
-
 function matchSourceLabel(source: Attribution['matchSource']) {
   return source === 'POOL' ? '课程池' : source === 'RULE' ? '匹配规则' : '人工认定';
 }
@@ -103,8 +90,6 @@ onUnmounted(() => window.removeEventListener('cms:school-sync-updated', onSynced
       <div class="tt-summary-bar">
         <div class="tt-summary-left">
           <strong>{{ term.name }}</strong>
-          <span class="tt-dot">·</span>
-          <span>{{ currentWeekInfo.label }}</span>
           <span class="tt-dot">·</span>
           <span class="cms-tabular">已选 {{ official.length }} 门 · {{ credits }} 学分</span>
         </div>

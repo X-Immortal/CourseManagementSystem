@@ -3,6 +3,7 @@ import { ElOption, ElSelect } from 'element-plus';
 import { computed, ref, watch } from 'vue';
 import { buildScheduleDays, nonFixedEntries } from './schedule';
 import {
+  PERIOD_TIMES,
   days,
   sourceLabel,
   timeLabel,
@@ -45,6 +46,18 @@ function selectParity(next: WeekParity) {
   if (next !== 'ALL') week.value = 0;
 }
 
+function stepWeek(delta: number) {
+  if (props.weekCount <= 0) return;
+  if (week.value === 0) {
+    week.value = delta > 0 ? 1 : props.weekCount;
+    return;
+  }
+  const next = week.value + delta;
+  if (next < 1) week.value = 0;
+  else if (next > props.weekCount) week.value = props.weekCount;
+  else week.value = next;
+}
+
 const blocks = computed(() =>
   buildScheduleDays({
     official: props.official,
@@ -74,17 +87,44 @@ const other = computed(() => nonFixedEntries(props.official, props.candidate));
           </button>
         </div>
         <span>查看范围</span>
-        <el-select v-model="week" size="small" aria-label="查看范围" style="width: 126px">
-          <el-option :value="0" label="整个学期" />
-          <el-option v-for="n in weekCount" :key="n" :value="n" :label="`第 ${n} 周`" />
-        </el-select>
+        <div class="en-week-nav">
+          <button
+            type="button"
+            class="en-week-step"
+            aria-label="上一周"
+            title="上一周"
+            :disabled="week === 0"
+            @click="stepWeek(-1)"
+          >
+            ‹
+          </button>
+          <el-select v-model="week" size="small" aria-label="查看范围" style="width: 120px">
+            <el-option :value="0" label="整个学期" />
+            <el-option v-for="n in weekCount" :key="n" :value="n" :label="`第 ${n} 周`" />
+          </el-select>
+          <button
+            type="button"
+            class="en-week-step"
+            aria-label="下一周"
+            title="下一周"
+            :disabled="week >= weekCount"
+            @click="stepWeek(1)"
+          >
+            ›
+          </button>
+        </div>
       </div>
     </div>
     <p v-if="candidate" class="en-muted">候选预览不占名额。蓝绿色为正式课程，金色为候选教学班。</p>
     <div class="grid-scroll" tabindex="0" aria-label="每周课程表，可横向滚动">
       <div class="week-grid">
         <div class="periods">
-          <b>节次</b><span v-for="p in 12" :key="p">{{ p }}</span>
+          <b>节次</b>
+          <div v-for="pt in PERIOD_TIMES" :key="pt.period" class="period-cell cms-tabular">
+            <span class="period-num">{{ pt.period }}</span>
+            <span class="period-time">{{ pt.start }}</span>
+            <span class="period-time">{{ pt.end }}</span>
+          </div>
         </div>
         <div v-for="(day, index) in blocks" :key="index" class="grid-day">
           <b>{{ days[index] }}</b>

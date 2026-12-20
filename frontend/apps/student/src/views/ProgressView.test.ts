@@ -175,6 +175,11 @@ describe('ProgressView category deep-link focus', () => {
       expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
     });
 
+    // Overview shows projected credits including currently studying courses and top-level module card
+    expect(wrapper.text()).toContain('含在修预计 102');
+    expect(wrapper.findAll('.module-card').length).toBe(1);
+    expect(wrapper.find('.module-card').text()).toContain('学科专业');
+
     wrapper.unmount();
   });
 });

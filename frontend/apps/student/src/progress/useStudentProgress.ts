@@ -12,11 +12,15 @@ export function useStudentProgress() {
   const selectedCategory = ref<number | null>(null);
   const historyId = ref<number | null>(null);
   const recordFilter = ref<RecordFilter>('all');
+  const recordKeyword = ref('');
+  const recordTerm = ref('');
   const tab = ref('plan');
   watch(termId, () => {
     selectedCategory.value = null;
     historyId.value = null;
     recordFilter.value = 'all';
+    recordKeyword.value = '';
+    recordTerm.value = '';
   });
   function onSynced() {
     void query.reload();
@@ -42,6 +46,13 @@ export function useStudentProgress() {
     walk(null);
     return out;
   });
+  const recordTerms = computed(() => {
+    const seen = new Set<string>();
+    for (const r of query.data.value?.confirmed ?? []) {
+      if (r.termName) seen.add(r.termName);
+    }
+    return Array.from(seen);
+  });
   const records = computed(() => {
     const overview = query.data.value;
     if (!overview) return [];
@@ -52,8 +63,18 @@ export function useStudentProgress() {
       for (const c of overview.categories)
         if (c.parentId !== null && descendants.has(c.parentId)) descendants.add(c.id);
     }
+    const kw = recordKeyword.value.trim().toLowerCase();
+    const termFilter = recordTerm.value;
     return overview.confirmed.filter((r) => {
       if (current && (r.categoryId === null || !descendants.has(r.categoryId))) return false;
+      if (termFilter && r.termName !== termFilter) return false;
+      if (
+        kw &&
+        !r.courseCode.toLowerCase().includes(kw) &&
+        !r.courseName.toLowerCase().includes(kw)
+      ) {
+        return false;
+      }
       switch (recordFilter.value) {
         case 'counted':
           return r.contributionStatus === 'COUNTED';
@@ -89,6 +110,9 @@ export function useStudentProgress() {
     selectedCategory,
     historyId,
     recordFilter,
+    recordKeyword,
+    recordTerm,
+    recordTerms,
     tab,
     orderedCategories,
     records,
