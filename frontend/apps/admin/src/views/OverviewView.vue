@@ -172,7 +172,7 @@ watch(
             <span class="stat-badge tone-indigo" aria-hidden="true">选</span>
           </div>
           <div class="stat-value">{{ overview.stats.termEnrollmentCount }}</div>
-          <div class="stat-meta">覆盖 {{ overview.stats.termCount }} 个学期 · 学生端实时同步</div>
+          <div class="stat-meta">当前选课学期 · 学生端实时同步</div>
         </article>
 
         <article class="stat-card" @click="go('/programs')">
@@ -206,7 +206,7 @@ watch(
             <button type="button" class="shortcut-item" @click="go('/offerings')">
               <div>
                 <strong>课程与开课库</strong>
-                <p>只读核查已同步的校方课程目录、当前学期教学班安排与学期配置。</p>
+                <p>只读核查已同步的校方课程目录与当前学期教学班安排。</p>
               </div>
               <span class="shortcut-arrow" aria-hidden="true">→</span>
             </button>

@@ -33,13 +33,7 @@ function createPortalState(auth: PortalAuthModule) {
   let contextRequest = 0;
   let termsRequest = 0;
 
-  const termId = computed(() => {
-    if (auth.portalDescriptor.key === 'student') {
-      return terms.value[0]?.id ?? null;
-    }
-    const requested = Number(route.query.termId);
-    return terms.value.find((t) => t.id === requested)?.id ?? terms.value[0]?.id ?? null;
-  });
+  const termId = computed(() => terms.value[0]?.id ?? null);
 
   async function selectTerm(id: number) {
     if (terms.value.some((t) => t.id === id) && route.query.termId !== String(id)) {

@@ -33,7 +33,7 @@ const {
   loading,
   reload,
 } = useTeachingQuery(termId, (id) => catalog.sections('admin', id));
-const tab = ref<'sections' | 'courses' | 'terms'>('sections');
+const tab = ref<'sections' | 'courses'>('sections');
 const query = ref('');
 const filter = ref('');
 const page = ref(1);
@@ -78,16 +78,15 @@ function saved() {
       <div>
         <h2 style="margin: 0 0 4px">课程与开课库</h2>
         <p style="margin: 0; font-size: 13px; color: var(--cms-text-muted, #64748b)">
-          只读核查已同步的校方教学班、课程目录与学期数据（正式排课与选课以学校教务系统为准）。
+          只读核查已同步的校方教学班与课程目录数据（正式排课与选课以学校教务系统为准）。
         </p>
       </div>
       <el-radio-group v-model="tab" aria-label="课程与开课库视图">
         <el-radio-button value="sections">教学班</el-radio-button>
         <el-radio-button value="courses">课程目录</el-radio-button>
-        <el-radio-button value="terms">学期列表</el-radio-button>
       </el-radio-group>
     </div>
-    <CatalogDirectory v-if="tab !== 'sections'" :mode="tab" />
+    <CatalogDirectory v-if="tab === 'courses'" />
     <div v-else class="teaching-card teaching-stack">
       <div class="teaching-head">
         <h3>{{ current?.name ?? '教学班' }}（共 {{ rows.length }} 个）</h3>
