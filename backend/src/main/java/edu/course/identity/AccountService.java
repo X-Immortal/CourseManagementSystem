@@ -344,7 +344,7 @@ public class AccountService {
         }
         account = accounts.lockById(account.id);
         if (account == null || !account.isActive()) {
-            throw new DomainException(ErrorCode.FORBIDDEN, "该账号已被停用，请联系教务管理员");
+            throw new DomainException(ErrorCode.FORBIDDEN, "该账号已被停用，请联系系统管理员");
         }
         PasswordPolicy.validatePassword(input.newPassword(), account.username);
 
@@ -534,7 +534,7 @@ public class AccountService {
             if (account.role == Role.ADMIN
                     && account.isActive()
                     && accounts.countActiveAdmins() <= 1) {
-                throw new DomainException(ErrorCode.CONFLICT, "至少需保留一名活跃教务管理员");
+                throw new DomainException(ErrorCode.CONFLICT, "至少需保留一名活跃系统管理员");
             }
         }
         account.status = status;
@@ -653,7 +653,7 @@ public class AccountService {
         return switch (role) {
             case STUDENT -> "学生";
             case TEACHER -> "教师";
-            case ADMIN -> "教务管理员";
+            case ADMIN -> "系统管理员";
         };
     }
 }

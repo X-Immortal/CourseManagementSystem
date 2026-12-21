@@ -23,7 +23,7 @@ async function capture(page, name) {
   }
 }
 
-async function login(role, label, home) {
+async function login(role, submitLabel, home) {
   const page = await context.newPage();
   pages[role] = page;
   page.on('pageerror', (e) => failures.push(e.message));
@@ -39,7 +39,7 @@ async function login(role, label, home) {
   await page.goto(base + '/' + role + '/');
   await page.getByPlaceholder('请输入账号或绑定邮箱').fill(role);
   await page.getByPlaceholder('请输入密码').fill('CourseDemo2026!');
-  await page.getByRole('button', { name: '登录' + label }).click();
+  await page.getByRole('button', { name: submitLabel, exact: true }).click();
   await page.waitForURL(
     (url) => url.pathname.endsWith(home) && url.searchParams.get('termId') === '3',
   );
@@ -60,7 +60,7 @@ async function search(student, value) {
 }
 
 async function verifyStudent() {
-  const page = await login('student', '学生端', '/workspace');
+  const page = await login('student', '登录', '/workspace');
   await search(page, '人机交互系统');
   const cards = page.locator('article.en-card');
   await cards.first().waitFor();
@@ -192,7 +192,7 @@ async function verifyStaff(role, label, home, sections) {
 
 try {
   await verifyStudent();
-  await verifyStaff('admin', '管理端', '/overview', [
+  await verifyStaff('admin', '登录管理后台', '/overview', [
     ['账号管理', '/api/admin/accounts'],
     ['培养方案库', '/api/admin/'],
     ['课程与开课库', '/api/admin/sections'],

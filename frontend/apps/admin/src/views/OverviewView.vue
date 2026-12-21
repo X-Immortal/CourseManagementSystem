@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElAlert, ElButton, ElCard, ElEmpty, ElSkeleton, ElTag } from 'element-plus';
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { apiErrorMessage, usePortal } from '@cms/shared';
 
@@ -66,16 +66,12 @@ const ACTION_LABELS: Record<string, string> = {
   ADMIN_TOGGLE_ACCOUNT_STATUS: '变更账号状态',
 };
 
-const { api, termId, terms } = usePortal();
+const { api, termId } = usePortal();
 const router = useRouter();
 
 const loading = ref(false);
 const errorMessage = ref('');
 const overview = ref<AdminOverviewResponse | null>(null);
-
-const currentTermName = computed(
-  () => terms.value.find((t) => t.id === termId.value)?.name ?? '全部学期',
-);
 
 function actionLabel(action: string): string {
   return ACTION_LABELS[action] ?? action;
@@ -124,13 +120,7 @@ watch(
 <template>
   <section class="overview-page">
     <header class="page-head">
-      <div>
-        <h1>系统概览</h1>
-        <p>
-          当前统计学期：<strong>{{ currentTermName }}</strong> ·
-          聚焦平台账号运行状态、课程与培养方案数据维护及近期审计动态。
-        </p>
-      </div>
+      <h1>系统概览</h1>
       <el-button :loading="loading" @click="loadOverview">刷新数据</el-button>
     </header>
 
@@ -192,7 +182,6 @@ watch(
           <template #header>
             <div class="card-head">
               <strong>常用管理入口</strong>
-              <span class="card-sub">维护学生端所需基础数据与平台账号</span>
             </div>
           </template>
           <div class="shortcut-list">

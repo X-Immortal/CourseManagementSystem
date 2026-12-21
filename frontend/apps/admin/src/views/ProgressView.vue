@@ -123,13 +123,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="admin-programs">
     <header class="page-head">
-      <div>
-        <h1>培养方案库</h1>
-        <p>
-          维护近 4
-          年各专业本科培养方案与结构化课程规则树；学生在注册与个人中心可自主选择并切换对应年级和专业。
-        </p>
-      </div>
+      <h1>培养方案库</h1>
       <el-button type="primary" @click="syncDialogOpen = true"> 从南大教务同步培养方案 </el-button>
     </header>
 
