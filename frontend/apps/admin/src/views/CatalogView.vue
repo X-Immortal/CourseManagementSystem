@@ -75,12 +75,7 @@ function saved() {
 <template>
   <section class="teaching-panel">
     <div class="teaching-head">
-      <div>
-        <h2 style="margin: 0 0 4px">课程与开课库</h2>
-        <p style="margin: 0; font-size: 13px; color: var(--cms-text-muted, #64748b)">
-          只读核查已同步的校方教学班与课程目录数据（正式排课与选课以学校教务系统为准）。
-        </p>
-      </div>
+      <h2 style="margin: 0">课程与开课库</h2>
       <el-radio-group v-model="tab" aria-label="课程与开课库视图">
         <el-radio-button value="sections">教学班</el-radio-button>
         <el-radio-button value="courses">课程目录</el-radio-button>

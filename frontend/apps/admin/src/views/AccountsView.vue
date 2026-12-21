@@ -278,10 +278,7 @@ onMounted(() => {
 <template>
   <section class="accounts-page">
     <header class="page-head">
-      <div>
-        <h1>账号管理</h1>
-        <p>创建与维护学生及系统管理员账号，支持账号启停与临时密码重置。</p>
-      </div>
+      <h1>账号管理</h1>
       <el-button type="primary" @click="openCreateDrawer">新建账号</el-button>
     </header>
 

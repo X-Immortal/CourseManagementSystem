@@ -186,7 +186,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="auth-head">
         <h1 id="forgot-heading">找回密码</h1>
-        <p>通过账号绑定邮箱获取验证码并设置新密码。如未绑定邮箱，请联系系统管理员重置。</p>
+        <p>未绑定邮箱请联系系统管理员重置。</p>
       </div>
 
       <el-alert

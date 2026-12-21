@@ -487,16 +487,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="account-page">
     <header class="page-head">
-      <div>
-        <h1>个人中心</h1>
-        <p>
-          {{
-            portal.key === 'student'
-              ? '管理个人账号资料、绑定邮箱、登录密码与操作记录。'
-              : '管理个人账号资料、绑定邮箱与登录密码安全设置。'
-          }}
-        </p>
-      </div>
+      <h1>个人中心</h1>
     </header>
 
     <el-alert

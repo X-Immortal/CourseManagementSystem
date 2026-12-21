@@ -92,7 +92,7 @@ class SessionService {
                     captchaRequired ? Map.of("captchaRequired", true) : Map.of());
         }
         if (!user.isActive()) {
-            throw new DomainException(ErrorCode.FORBIDDEN, "该账号已被停用，请联系教务管理员");
+            throw new DomainException(ErrorCode.FORBIDDEN, "该账号已被停用，请联系系统管理员");
         }
 
         captcha.clearLoginFailures(role, identifier);
