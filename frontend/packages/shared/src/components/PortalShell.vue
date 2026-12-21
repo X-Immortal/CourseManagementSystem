@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import {
-  ElButton,
-  ElDropdown,
-  ElDropdownItem,
-  ElDropdownMenu,
-  ElOption,
-  ElSelect,
-} from 'element-plus';
+import { ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { PortalAuthModule } from '../stores/auth';
@@ -23,7 +16,6 @@ const auth = props.authModule.useAuthStore();
 const {
   terms,
   termId,
-  selectTerm,
   reloadTerms,
   loadingTerms,
   termsError,
@@ -67,13 +59,12 @@ const termWindow = computed(() => {
   return {
     state,
     label,
-    tooltip: `${range}历史修读记录请至「培养进度」查看`,
+    tooltip:
+      portal.key === 'student'
+        ? `${range}历史修读记录请至「培养进度」查看`
+        : `${range}当前工作学期`,
   };
 });
-
-function handleTermChange(value: unknown) {
-  if (typeof value === 'number') void selectTerm(value);
-}
 
 function handleAccountCommand(command: string) {
   if (command === 'profile') {
@@ -134,7 +125,6 @@ async function logout() {
           >变更 {{ context.changes }}</router-link
         >
         <div
-          v-if="portal.key === 'student'"
           class="term-pill"
           :class="termWindow?.state"
           :title="termWindow?.tooltip"
@@ -148,18 +138,6 @@ async function logout() {
           </template>
           <span v-else class="term-pill-name">{{ loadingTerms ? '读取学期…' : '暂无学期' }}</span>
         </div>
-        <el-select
-          v-else
-          aria-label="当前学期"
-          class="term-select"
-          size="small"
-          :model-value="termId ?? undefined"
-          :disabled="!terms.length"
-          :placeholder="loadingTerms ? '读取学期…' : '暂无学期'"
-          @change="handleTermChange"
-        >
-          <el-option v-for="t in terms" :key="t.id" :label="t.name" :value="t.id" />
-        </el-select>
         <SchoolSyncBar v-if="portal.key === 'student'" />
         <div class="account">
           <el-dropdown trigger="click" @command="handleAccountCommand">
@@ -374,24 +352,6 @@ async function logout() {
 .term-pill.closed .term-pill-state {
   color: #cbd5e1;
 }
-.term-select {
-  width: 174px;
-}
-.term-select :deep(.el-select__wrapper) {
-  background: var(--cms-masthead-surface);
-  box-shadow: 0 0 0 1px var(--cms-masthead-border) inset;
-  color: #f1f5f9;
-  min-height: 30px;
-}
-.term-select :deep(.el-select__wrapper:hover) {
-  background: var(--cms-masthead-surface-hover);
-}
-.term-select :deep(.el-select__selected-item),
-.term-select :deep(.el-select__placeholder),
-.term-select :deep(.el-select__caret) {
-  color: #e6f2f5;
-  font-size: 12.5px;
-}
 .account {
   gap: 10px;
   padding-left: 8px;
@@ -466,55 +426,6 @@ main {
   .brand-role,
   .account-name {
     display: none;
-  }
-  .term-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 11px;
-    border-radius: 999px;
-    background: var(--cms-masthead-surface);
-    border: 1px solid var(--cms-masthead-border);
-    color: #e6f2f5;
-    font-size: 12.5px;
-    line-height: 1.3;
-    white-space: nowrap;
-  }
-  .term-pill-dot {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #34d399;
-    box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.24);
-    flex-shrink: 0;
-  }
-  .term-pill.upcoming .term-pill-dot {
-    background: #fbbf24;
-    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.24);
-  }
-  .term-pill.closed .term-pill-dot {
-    background: #94a3b8;
-    box-shadow: none;
-  }
-  .term-pill-name {
-    font-weight: 500;
-  }
-  .term-pill-sep {
-    opacity: 0.55;
-  }
-  .term-pill-state {
-    font-weight: 600;
-    color: #a7f3d0;
-  }
-  .term-pill.upcoming .term-pill-state {
-    color: #fde68a;
-  }
-  .term-pill.closed .term-pill-state {
-    color: #cbd5e1;
-  }
-  .term-select {
-    width: 150px;
   }
 }
 </style>
