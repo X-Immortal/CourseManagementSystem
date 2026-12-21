@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElButton, ElTabPane, ElTabs, ElTag } from 'element-plus';
+import { ElBacktop, ElButton, ElTabPane, ElTabs, ElTag } from 'element-plus';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useTimetable } from './useTimetable';
 import {
@@ -251,10 +251,37 @@ onUnmounted(() => window.removeEventListener('cms:school-sync-updated', onSynced
         </el-tabs>
       </section>
     </template>
+
+    <el-backtop
+      :right="48"
+      :bottom="56"
+      :visibility-height="220"
+      title="回到顶部"
+      aria-label="回到顶部"
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M12 19V5" />
+        <path d="M5 12l7-7 7 7" />
+      </svg>
+    </el-backtop>
   </div>
 </template>
 
 <style scoped>
+.tt-page {
+  max-width: 1200px;
+  margin: 0 auto;
+}
 .tt-summary-bar {
   display: flex;
   align-items: center;
