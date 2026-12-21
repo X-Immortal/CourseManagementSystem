@@ -260,7 +260,7 @@ async function handleSaveProfile(): Promise<void> {
   try {
     const updated = await accountApi.updateProfile({
       displayName: profileForm.displayName.trim(),
-      department: profileForm.department.trim() || null,
+      department: portal.key === 'student' ? profileForm.department.trim() || null : null,
       major: portal.key === 'student' ? profileForm.major.trim() || null : null,
       entryYear: portal.key === 'student' ? (profileForm.entryYear ?? null) : null,
       phone: profileForm.phone.trim() || null,
@@ -612,15 +612,15 @@ onBeforeUnmount(() => {
               <el-form-item label="姓名 / 昵称" prop="displayName">
                 <el-input v-model="profileForm.displayName" maxlength="50" clearable />
               </el-form-item>
-              <el-form-item label="院系 / 单位">
-                <el-input
-                  v-model="profileForm.department"
-                  maxlength="100"
-                  placeholder="选填"
-                  clearable
-                />
-              </el-form-item>
               <template v-if="portal.key === 'student'">
+                <el-form-item label="所属院系">
+                  <el-input
+                    v-model="profileForm.department"
+                    maxlength="100"
+                    placeholder="选填"
+                    clearable
+                  />
+                </el-form-item>
                 <div class="two-col">
                   <el-form-item label="专业（用于培养方案与选课参考）">
                     <el-select

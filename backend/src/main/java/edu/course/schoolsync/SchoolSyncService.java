@@ -5,6 +5,8 @@ import edu.course.schoolsync.SchoolSyncModels.ParsedMeeting;
 import edu.course.schoolsync.SchoolSyncModels.ProgramCatalogBundle;
 import edu.course.schoolsync.SchoolSyncModels.RawOfferingRow;
 import edu.course.schoolsync.SchoolSyncModels.RawProgramCatalogItem;
+import edu.course.schoolsync.SchoolSyncModels.RawProgramCourse;
+import edu.course.schoolsync.SchoolSyncModels.RawProgramNode;
 import edu.course.schoolsync.SchoolSyncModels.RawTimetableRow;
 import edu.course.schoolsync.SchoolSyncModels.RawTranscriptRow;
 import edu.course.schoolsync.SchoolSyncModels.SourceStatus;
@@ -28,10 +30,13 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -112,7 +117,8 @@ public class SchoolSyncService {
         return List.of(latest - 3, latest - 2, latest - 1, latest);
     }
 
-    public StartSyncResponse startAdminProgramSync(long adminId, List<Integer> rawYears) {
+    public StartSyncResponse startAdminProgramSync(
+            long adminId, List<Integer> rawYears, String keyword, boolean fullYear) {
         List<Integer> years =
                 rawYears == null || rawYears.isEmpty()
                         ? recentFourEntryYears()
@@ -124,6 +130,7 @@ public class SchoolSyncService {
         if (years.isEmpty()) {
             years = recentFourEntryYears();
         }
+        String cleanKeyword = fullYear || keyword == null ? "" : keyword.trim();
         String sourceMode = props.isFixtureMode() ? "FIXTURE" : "LIVE";
         String initialStatus = props.isFixtureMode() ? "RUNNING" : "PENDING_AUTH";
         Long runId =
@@ -143,24 +150,48 @@ public class SchoolSyncService {
         if (props.isFixtureMode()) {
             List<RawProgramCatalogItem> sample = new ArrayList<>();
             List<SourceStatus> sources = new ArrayList<>();
+            String major = cleanKeyword.isEmpty() ? "计算机科学与技术" : cleanKeyword;
             for (int y : years) {
+                List<RawProgramNode> nodes =
+                        List.of(
+                                new RawProgramNode(
+                                        "root-gen", "", "通识通修课程", 1, new BigDecimal("50.00"), 0, 0, "", ""),
+                                new RawProgramNode(
+                                        "leaf-gen", "root-gen", "通识课程", 1, new BigDecimal("11.00"), 0, 0, "通识课程", ""),
+                                new RawProgramNode(
+                                        "root-major", "", "学科专业课程", 2, new BigDecimal("60.00"), 0, 0, "", ""),
+                                new RawProgramNode(
+                                        "leaf-core", "root-major", "专业核心课程", 1, new BigDecimal("30.00"), 0, 0, "专业核心课程", ""));
+                List<RawProgramCourse> courses =
+                        List.of(
+                                new RawProgramCourse(
+                                        "leaf-core",
+                                        "22000010",
+                                        "数据结构与算法",
+                                        new BigDecimal("4.00"),
+                                        "计算机学院",
+                                        "专业核心课程",
+                                        true));
                 sample.add(
                         new RawProgramCatalogItem(
-                                "NJU-" + y + "-CS",
-                                y + "级计算机科学与技术主修培养方案",
-                                "计算机科学与技术",
+                                "NJU-" + y + "-IMPORT",
+                                y + "级" + major + "主修培养方案",
+                                major,
                                 y,
                                 "主修",
                                 new BigDecimal("150.00"),
-                                "由南大培养方案同步导入"));
-                sources.add(new SourceStatus("program-" + y, y + " 级培养方案", "ok", 1, "1 个方案"));
+                                "由南大培养方案库导入",
+                                nodes,
+                                courses));
+                sources.add(new SourceStatus("program-" + y, y + " 级检索", "ok", 1, "匹配 1 个候选方案"));
             }
             applyAdminProgramCatalog(
                     runId, new ProgramCatalogBundle(OffsetDateTime.now(), sample, sources));
             return new StartSyncResponse(runId, "APPLIED", sourceMode, null);
         }
 
-        String state = gateway.createAdminProgramSession(runId, adminId, years);
+        String state =
+                gateway.createAdminProgramSession(runId, adminId, years, cleanKeyword, fullYear);
         return new StartSyncResponse(
                 runId,
                 "PENDING_AUTH",
@@ -169,15 +200,53 @@ public class SchoolSyncService {
     }
 
     public void dispatchAdminProgramSync(
-            long runId, long adminId, List<Integer> years, MemoryCookieJar jar) {
+            long runId,
+            long adminId,
+            List<Integer> years,
+            String keyword,
+            boolean fullYear,
+            MemoryCookieJar jar) {
         jdbc.update("UPDATE school_sync_run SET status = 'RUNNING' WHERE id = ?", runId);
         CompletableFuture.runAsync(
                 () -> {
                     try {
-                        ProgramCatalogBundle bundle = ehallClient.fetchProgramCatalog(jar, years);
+                        Set<String> existingCodes = new HashSet<>();
+                        Set<String> existingKeys = new HashSet<>();
+                        List<Map<String, Object>> existingDetailed =
+                                jdbc.queryForList(
+                                        """
+                                        SELECT v.code, v.major, v.entry_year, v.study_type
+                                        FROM program_version v
+                                        WHERE (SELECT count(*) FROM program_category c WHERE c.version_id = v.id) > 1
+                                        """);
+                        for (Map<String, Object> row : existingDetailed) {
+                            existingCodes.add(String.valueOf(row.get("code")));
+                            existingKeys.add(
+                                    row.get("entry_year")
+                                            + "|"
+                                            + row.get("major")
+                                            + "|"
+                                            + row.get("study_type"));
+                        }
+
+                        ProgramCatalogBundle bundle =
+                                ehallClient.fetchProgramCatalog(
+                                        jar,
+                                        years,
+                                        keyword,
+                                        fullYear,
+                                        existingCodes,
+                                        existingKeys,
+                                        progressSources -> {
+                                            String snapJson = toJson(Map.of("sources", progressSources));
+                                            jdbc.update(
+                                                    "UPDATE school_sync_run SET summary = CAST(? AS jsonb) WHERE id = ?",
+                                                    snapJson,
+                                                    runId);
+                                        });
                         applyAdminProgramCatalog(runId, bundle);
                     } catch (Exception e) {
-                        log.error("南大培养方案批量同步任务 {} 执行失败: {}", runId, e.getMessage());
+                        log.error("南大培养方案同步任务 {} 执行失败: {}", runId, e.getMessage());
                         markFailed(runId, "培养方案同步失败：" + safeMessage(e));
                     } finally {
                         jar.clear();
@@ -191,117 +260,26 @@ public class SchoolSyncService {
         int inserted = 0;
         int updated = 0;
         int skippedDetailed = 0;
+        int skippedEmpty = 0;
 
-        // 保留已有人手工维护的精细化培养方案树（按 专业+年级+修读类型 去重）
-        List<Map<String, Object>> existingDetailed =
-                jdbc.queryForList(
-                        """
-                        SELECT v.code, v.major, v.entry_year, v.study_type
-                        FROM program_version v
-                        WHERE (SELECT count(*) FROM program_category c WHERE c.version_id = v.id) > 1
-                        """);
-        var detailedKeys = new java.util.HashSet<String>();
-        var detailedCodes = new java.util.HashSet<String>();
-        for (var row : existingDetailed) {
-            detailedCodes.add(String.valueOf(row.get("code")));
-            detailedKeys.add(
-                    row.get("entry_year") + "|" + row.get("major") + "|" + row.get("study_type"));
-        }
-
-        var seenNaturalKeys = new java.util.HashSet<String>(detailedKeys);
-        int skippedNonMajor = 0;
-        int skippedDuplicate = 0;
+        Map<String, Long> courseIdCache = new HashMap<>();
+        jdbc.query(
+                "SELECT code, id FROM course",
+                rs -> {
+                    courseIdCache.put(rs.getString("code"), rs.getLong("id"));
+                });
 
         for (RawProgramCatalogItem item : bundle.programs()) {
             if (item.code() == null || item.code().isBlank() || item.gradeYear() == null) continue;
-            String name = item.name() == null ? "" : item.name().trim();
-            String studyType = item.studyType() == null ? "主修" : item.studyType().trim();
-            // 仅同步本科主修 / 强基 / 拔尖培养方案，过滤辅修、双学位、微专业等非主修条目
-            if (studyType.contains("辅修")
-                    || studyType.contains("双学位")
-                    || name.contains("辅修")
-                    || name.contains("双学位")
-                    || name.contains("微专业")
-                    || name.contains("第二专业")
-                    || name.contains("二专业")) {
-                skippedNonMajor++;
+            if (item.nodes() == null || item.nodes().isEmpty()) {
+                skippedEmpty++;
                 continue;
             }
-            String naturalKey = item.gradeYear() + "|" + item.major() + "|" + studyType;
-            if (detailedCodes.contains(item.code()) || detailedKeys.contains(naturalKey)) {
-                skippedDetailed++;
-                continue;
-            }
-            if (!seenNaturalKeys.add(naturalKey)) {
-                skippedDuplicate++;
-                continue;
-            }
-            BigDecimal credits =
-                    item.minCredits() != null && item.minCredits().compareTo(BigDecimal.ZERO) > 0
-                            ? item.minCredits()
-                            : new BigDecimal("150.00");
-            String notes =
-                    item.requirementText() == null || item.requirementText().isBlank()
-                            ? "同步自南京大学本科生院培养方案库"
-                            : item.requirementText();
-
-            List<Long> existingIds =
-                    jdbc.queryForList(
-                            "SELECT id FROM program_version WHERE code = ?",
-                            Long.class,
-                            item.code());
-            Long versionId;
-            if (existingIds.isEmpty()) {
-                versionId =
-                        jdbc.queryForObject(
-                                """
-                                INSERT INTO program_version(code, name, major, entry_year, study_type, min_credits, notes)
-                                VALUES (?, ?, ?, ?, ?, ?, ?)
-                                RETURNING id
-                                """,
-                                Long.class,
-                                item.code(),
-                                item.name(),
-                                item.major(),
-                                item.gradeYear(),
-                                item.studyType(),
-                                credits,
-                                notes);
-                inserted++;
-            } else {
-                versionId = existingIds.get(0);
-                jdbc.update(
-                        """
-                        UPDATE program_version
-                        SET name = ?, major = ?, entry_year = ?, study_type = ?, min_credits = ?, notes = ?
-                        WHERE id = ?
-                        """,
-                        item.name(),
-                        item.major(),
-                        item.gradeYear(),
-                        item.studyType(),
-                        credits,
-                        notes,
-                        versionId);
-                updated++;
-            }
-            if (versionId != null) {
-                Integer catCount =
-                        jdbc.queryForObject(
-                                "SELECT count(*) FROM program_category WHERE version_id = ?",
-                                Integer.class,
-                                versionId);
-                if (catCount == null || catCount == 0) {
-                    jdbc.update(
-                            """
-                            INSERT INTO program_category(version_id, parent_id, name, min_credits, min_courses, notes)
-                            VALUES (?, NULL, ?, ?, 0, ?)
-                            """,
-                            versionId,
-                            item.name(),
-                            credits,
-                            "毕业总学分要求（可通过结构化 JSON 导入细化课程要求树）");
-                }
+            UpsertProgramResult res = upsertDetailedProgram(item, courseIdCache);
+            switch (res.outcome()) {
+                case INSERTED -> inserted++;
+                case UPDATED -> updated++;
+                case KEPT_EXISTING -> skippedDetailed++;
             }
         }
 
@@ -313,14 +291,13 @@ public class SchoolSyncService {
                         "ok",
                         inserted + updated,
                         String.format(
-                                "新增 %d 个、更新 %d 个、保留精细方案 %d 个（已过滤非主修 %d、去重 %d）",
+                                "新增完整方案 %d 个、更新 %d 个、保留已有完整方案 %d 个%s",
                                 inserted,
                                 updated,
                                 skippedDetailed,
-                                skippedNonMajor,
-                                skippedDuplicate)));
+                                skippedEmpty > 0 ? "（跳过无结构 " + skippedEmpty + " 个）" : "")));
         boolean anyError = bundle.sources().stream().anyMatch(s -> "error".equals(s.status()));
-        boolean anyOk = bundle.programs().size() > 0;
+        boolean anyOk = inserted + updated + skippedDetailed > 0;
         String finalStatus = anyError ? (anyOk ? "PARTIAL" : "FAILED") : "APPLIED";
         String summaryJson = toJson(Map.of("sources", finalSources));
         jdbc.update(
@@ -331,8 +308,278 @@ public class SchoolSyncService {
                 """,
                 finalStatus,
                 summaryJson,
-                anyOk ? null : (anyError ? "未能从南大培养方案库读取数据，请确认已登录并重试" : null),
+                anyOk
+                        ? null
+                        : (anyError
+                                ? "未能从南大培养方案库读取数据，请确认已登录并重试"
+                                : "未找到匹配的完整培养方案，请更换年级或关键词重试"),
                 runId);
+    }
+
+    private enum ProgramOutcome {
+        INSERTED,
+        UPDATED,
+        KEPT_EXISTING
+    }
+
+    private record UpsertProgramResult(long versionId, ProgramOutcome outcome) {}
+
+    private UpsertProgramResult upsertDetailedProgram(RawProgramCatalogItem item) {
+        return upsertDetailedProgram(item, null);
+    }
+
+    private UpsertProgramResult upsertDetailedProgram(
+            RawProgramCatalogItem item, Map<String, Long> courseIdCache) {
+        String studyType =
+                item.studyType() == null || item.studyType().isBlank() ? "主修" : item.studyType().trim();
+        BigDecimal credits =
+                item.minCredits() != null && item.minCredits().compareTo(BigDecimal.ZERO) > 0
+                        ? item.minCredits()
+                        : new BigDecimal("150.00");
+        String notes =
+                item.requirementText() == null || item.requirementText().isBlank()
+                        ? "导入自南京大学本科人才培养方案库"
+                        : item.requirementText().trim();
+
+        // 1) 检查是否已有同 code 或同 (entry_year, major, study_type) 的完整精细方案
+        List<Map<String, Object>> byCode =
+                jdbc.queryForList(
+                        """
+                        SELECT v.id, (SELECT count(*) FROM program_category c WHERE c.version_id = v.id) AS cat_count
+                        FROM program_version v
+                        WHERE v.code = ?
+                        """,
+                        item.code());
+        if (byCode.isEmpty() && item.gradeYear() != null && item.major() != null && !item.major().isBlank()) {
+            List<Map<String, Object>> byNatural =
+                    jdbc.queryForList(
+                            """
+                            SELECT v.id, (SELECT count(*) FROM program_category c WHERE c.version_id = v.id) AS cat_count
+                            FROM program_version v
+                            WHERE v.entry_year = ? AND v.major = ? AND v.study_type = ?
+                            ORDER BY (SELECT count(*) FROM program_category c WHERE c.version_id = v.id) DESC, v.id ASC
+                            LIMIT 1
+                            """,
+                            item.gradeYear(),
+                            item.major(),
+                            studyType);
+            if (!byNatural.isEmpty()) {
+                long existingId = ((Number) byNatural.get(0).get("id")).longValue();
+                int catCount = ((Number) byNatural.get(0).get("cat_count")).intValue();
+                if (catCount > 1) {
+                    return new UpsertProgramResult(existingId, ProgramOutcome.KEPT_EXISTING);
+                }
+            }
+        }
+
+        long versionId;
+        ProgramOutcome outcome;
+        if (byCode.isEmpty()) {
+            Long id =
+                    jdbc.queryForObject(
+                            """
+                            INSERT INTO program_version(code, name, major, entry_year, study_type, min_credits, notes)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            RETURNING id
+                            """,
+                            Long.class,
+                            item.code(),
+                            item.name(),
+                            item.major(),
+                            item.gradeYear(),
+                            studyType,
+                            credits,
+                            notes);
+            if (id == null) {
+                throw new IllegalStateException("写入培养方案版本失败");
+            }
+            versionId = id;
+            outcome = ProgramOutcome.INSERTED;
+        } else {
+            versionId = ((Number) byCode.get(0).get("id")).longValue();
+            int catCount = ((Number) byCode.get(0).get("cat_count")).intValue();
+            if (catCount > 1) {
+                return new UpsertProgramResult(versionId, ProgramOutcome.KEPT_EXISTING);
+            }
+            jdbc.update(
+                    """
+                    UPDATE program_version
+                    SET name = ?, major = ?, entry_year = ?, study_type = ?, min_credits = ?, notes = ?
+                    WHERE id = ?
+                    """,
+                    item.name(),
+                    item.major(),
+                    item.gradeYear(),
+                    studyType,
+                    credits,
+                    notes,
+                    versionId);
+            // 旧空壳仅在未被成绩记录引用时清理重建
+            Integer refCount =
+                    jdbc.queryForObject(
+                            "SELECT count(*) FROM course_result WHERE version_id = ?",
+                            Integer.class,
+                            versionId);
+            if (refCount != null && refCount > 0) {
+                return new UpsertProgramResult(versionId, ProgramOutcome.KEPT_EXISTING);
+            }
+            jdbc.update("DELETE FROM program_pool WHERE version_id = ?", versionId);
+            jdbc.update("DELETE FROM program_match_rule WHERE version_id = ?", versionId);
+            jdbc.update("DELETE FROM program_category WHERE version_id = ?", versionId);
+            outcome = ProgramOutcome.UPDATED;
+        }
+
+        // 2) 创建根节点
+        Long rootId =
+                jdbc.queryForObject(
+                        """
+                        INSERT INTO program_category(version_id, parent_id, name, min_credits, min_courses, notes)
+                        VALUES (?, NULL, ?, ?, 0, ?)
+                        RETURNING id
+                        """,
+                        Long.class,
+                        versionId,
+                        item.name(),
+                        credits,
+                        "毕业总学分要求");
+        if (rootId == null) {
+            throw new IllegalStateException("写入培养方案根节点失败");
+        }
+
+        // 3) 按拓扑层级插入全部模块树节点
+        List<RawProgramNode> sortedNodes =
+                item.nodes().stream()
+                        .sorted(Comparator.comparingDouble(RawProgramNode::sortOrder))
+                        .toList();
+        Set<String> allKzhs = new HashSet<>();
+        for (RawProgramNode n : sortedNodes) {
+            allKzhs.add(n.kzh());
+        }
+        Map<String, Long> kzhToCatId = new LinkedHashMap<>();
+        List<RawProgramNode> remaining = new ArrayList<>(sortedNodes);
+        int maxPasses = remaining.size() + 2;
+        for (int pass = 0; pass < maxPasses && !remaining.isEmpty(); pass++) {
+            List<RawProgramNode> nextRemaining = new ArrayList<>();
+            boolean progressed = false;
+            for (RawProgramNode node : remaining) {
+                String parentKzh = node.parentKzh();
+                Long parentCatId;
+                if (parentKzh == null || parentKzh.isBlank() || !allKzhs.contains(parentKzh)) {
+                    parentCatId = rootId;
+                } else {
+                    parentCatId = kzhToCatId.get(parentKzh);
+                    if (parentCatId == null) {
+                        nextRemaining.add(node);
+                        continue;
+                    }
+                }
+                String choiceMode = node.minSubgroups() >= 1 ? "CHOOSE_K" : "ALL";
+                int minSubgroups = node.minSubgroups() >= 1 ? node.minSubgroups() : 0;
+                Long catId =
+                        jdbc.queryForObject(
+                                """
+                                INSERT INTO program_category(
+                                    version_id, parent_id, name, min_credits, min_courses, notes, choice_mode, min_subgroups
+                                )
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                RETURNING id
+                                """,
+                                Long.class,
+                                versionId,
+                                parentCatId,
+                                node.name(),
+                                node.minCredits() == null ? BigDecimal.ZERO : node.minCredits(),
+                                Math.max(0, node.minCourses()),
+                                node.notes() == null ? "" : node.notes(),
+                                choiceMode,
+                                minSubgroups);
+                if (catId != null) {
+                    kzhToCatId.put(node.kzh(), catId);
+                    progressed = true;
+                }
+            }
+            remaining = nextRemaining;
+            if (!progressed) {
+                for (RawProgramNode node : remaining) {
+                    Long catId =
+                            jdbc.queryForObject(
+                                    """
+                                    INSERT INTO program_category(
+                                        version_id, parent_id, name, min_credits, min_courses, notes
+                                    )
+                                    VALUES (?, ?, ?, ?, ?, ?)
+                                    RETURNING id
+                                    """,
+                                    Long.class,
+                                    versionId,
+                                    rootId,
+                                    node.name(),
+                                    node.minCredits() == null ? BigDecimal.ZERO : node.minCredits(),
+                                    Math.max(0, node.minCourses()),
+                                    node.notes() == null ? "" : node.notes());
+                    if (catId != null) {
+                        kzhToCatId.put(node.kzh(), catId);
+                    }
+                }
+                break;
+            }
+        }
+
+        // 4) 写入课程池（复用课程号缓存并批量写入）
+        Set<Long> categoriesWithPool = new HashSet<>();
+        if (item.courses() != null && !item.courses().isEmpty()) {
+            List<Object[]> poolBatch = new ArrayList<>();
+            for (RawProgramCourse c : item.courses()) {
+                Long catId = kzhToCatId.get(c.kzh());
+                if (catId == null) continue;
+                Long cachedId = courseIdCache != null ? courseIdCache.get(c.courseCode()) : null;
+                long courseId;
+                if (cachedId != null) {
+                    courseId = cachedId;
+                } else {
+                    courseId =
+                            ensureCourse(
+                                    c.courseCode(),
+                                    c.courseName(),
+                                    c.credits() == null ? BigDecimal.ZERO : c.credits(),
+                                    c.department(),
+                                    c.category());
+                    if (courseIdCache != null) {
+                        courseIdCache.put(c.courseCode(), courseId);
+                    }
+                }
+                poolBatch.add(new Object[] {versionId, catId, courseId, c.required()});
+                categoriesWithPool.add(catId);
+            }
+            if (!poolBatch.isEmpty()) {
+                jdbc.batchUpdate(
+                        """
+                        INSERT INTO program_pool(version_id, category_id, course_id, required, counts_toward_total, rule_note)
+                        VALUES (?, ?, ?, ?, true, '')
+                        ON CONFLICT (category_id, course_id) DO NOTHING
+                        """,
+                        poolBatch);
+            }
+        }
+
+        // 5) 为无显式课程池的「通识课程」节点自动补充按类别匹配规则
+        for (RawProgramNode node : sortedNodes) {
+            Long catId = kzhToCatId.get(node.kzh());
+            if (catId == null || categoriesWithPool.contains(catId)) continue;
+            if ("通识课程".equals(node.name()) || "通识课程".equals(node.courseCategory())) {
+                jdbc.update(
+                        """
+                        INSERT INTO program_match_rule(
+                            version_id, category_id, course_category, counts_toward_total, rule_note
+                        )
+                        VALUES (?, ?, '通识课程', true, '通识课程按课程类别自动匹配')
+                        """,
+                        versionId,
+                        catId);
+            }
+        }
+
+        return new UpsertProgramResult(versionId, outcome);
     }
 
     public void dispatchLiveSync(long runId, long studentId, MemoryCookieJar jar) {
@@ -517,6 +764,46 @@ public class SchoolSyncService {
                         studentId,
                         bundle.fetchedAt(),
                         SYNC_SOURCE);
+            }
+        }
+
+        // 3.5) 若同步带回了学生本人的完整培养方案结构，则自动入库并绑定到该学生
+        if (bundle.scheme() != null
+                && bundle.scheme().nodes() != null
+                && !bundle.scheme().nodes().isEmpty()
+                && bundle.scheme().code() != null
+                && !bundle.scheme().code().isBlank()) {
+            Integer schemeYear =
+                    bundle.scheme().gradeYear() != null
+                            ? bundle.scheme().gradeYear()
+                            : (bundle.profile() != null ? bundle.profile().gradeYear() : null);
+            String schemeMajor =
+                    bundle.scheme().major() != null && !bundle.scheme().major().isBlank()
+                            ? bundle.scheme().major()
+                            : (bundle.profile() != null && bundle.profile().major() != null
+                                    ? bundle.profile().major()
+                                    : bundle.scheme().name());
+            if (schemeYear != null && schemeMajor != null && !schemeMajor.isBlank()) {
+                UpsertProgramResult programResult =
+                        upsertDetailedProgram(
+                                new RawProgramCatalogItem(
+                                        bundle.scheme().code(),
+                                        bundle.scheme().name(),
+                                        schemeMajor,
+                                        schemeYear,
+                                        "主修",
+                                        bundle.scheme().minCredits(),
+                                        bundle.scheme().requirementText(),
+                                        bundle.scheme().nodes(),
+                                        bundle.scheme().courses()));
+                jdbc.update(
+                        """
+                        INSERT INTO student_program(student_id, version_id)
+                        VALUES (?, ?)
+                        ON CONFLICT (student_id) DO UPDATE SET version_id = EXCLUDED.version_id
+                        """,
+                        studentId,
+                        programResult.versionId());
             }
         }
 

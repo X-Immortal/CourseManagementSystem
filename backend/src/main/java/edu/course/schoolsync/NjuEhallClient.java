@@ -4,6 +4,8 @@ import edu.course.schoolsync.SchoolSyncModels.NjuBundle;
 import edu.course.schoolsync.SchoolSyncModels.ProgramCatalogBundle;
 import edu.course.schoolsync.SchoolSyncModels.RawOfferingRow;
 import edu.course.schoolsync.SchoolSyncModels.RawProgramCatalogItem;
+import edu.course.schoolsync.SchoolSyncModels.RawProgramCourse;
+import edu.course.schoolsync.SchoolSyncModels.RawProgramNode;
 import edu.course.schoolsync.SchoolSyncModels.RawProgramScheme;
 import edu.course.schoolsync.SchoolSyncModels.RawTimetableRow;
 import edu.course.schoolsync.SchoolSyncModels.RawTranscriptRow;
@@ -26,13 +28,19 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -303,38 +311,35 @@ public class NjuEhallClient {
             sources.add(new SourceStatus("catalog", "开课与教学班", "partial", 0, "未能识别当前学期，跳过开课抓取"));
         }
 
-        // 7) 可选：培养方案总览（qxfacx）
+        // 7) 可选：培养方案详情（qxfacx：完整模块树 + 课程池）
         RawProgramScheme scheme = null;
         if (!pyfadm.isEmpty()) {
             try {
-                String qs =
-                        "[{\"name\":\"PYFADM\",\"value\":\""
-                                + pyfadm.replace("\"", "")
-                                + "\",\"linkOpt\":\"and\",\"builder\":\"equal\"}]";
-                JsonNode faResp =
-                        postJwapp(
-                                jar,
-                                "qxfacx",
-                                "/qxfacx/modules/pyfacxepg/qxpyfacxzl.do",
-                                Map.of("querySetting", qs, "pageSize", "10", "pageNumber", "1"));
-                List<JsonNode> rows = extractRows(faResp);
-                if (!rows.isEmpty()) {
-                    JsonNode r = rows.get(0);
+                activateApp(jar, "qxfacx");
+                RawProgramCatalogItem detail = fetchProgramDetail(jar, pyfadm, null);
+                if (detail != null) {
                     scheme =
                             new RawProgramScheme(
-                                    pyfadm,
-                                    text(r, "PYFAMC"),
-                                    text(r, "ZYMC", "ZYDM_DISPLAY"),
-                                    intOrNull(text(r, "NJDM", "XZNJ")),
-                                    decimalOrZero(text(r, "ZSYQXFXSZ")),
-                                    text(r, "XDYQ"));
+                                    detail.code(),
+                                    detail.name(),
+                                    detail.major(),
+                                    detail.gradeYear(),
+                                    detail.minCredits(),
+                                    detail.requirementText(),
+                                    detail.nodes(),
+                                    detail.courses());
                     sources.add(
                             new SourceStatus(
                                     "program",
                                     "校方培养方案",
                                     "ok",
-                                    1,
-                                    scheme.name() + " · " + scheme.minCredits() + " 学分"));
+                                    detail.courses().size(),
+                                    detail.name()
+                                            + " · "
+                                            + detail.nodes().size()
+                                            + " 个模块 / "
+                                            + detail.courses().size()
+                                            + " 门课程"));
                 }
             } catch (Exception e) {
                 log.debug("读取可选 qxfacx 培养方案跳过: {}", e.getMessage());
@@ -354,11 +359,24 @@ public class NjuEhallClient {
                 sources);
     }
 
-    /** 批量从南大 qxfacx（全校培养方案查询）拉取指定年级的本科培养方案目录。 */
-    public ProgramCatalogBundle fetchProgramCatalog(MemoryCookieJar jar, List<Integer> entryYears) {
+    /** 按年级与模式（关键词或全年全量）从南大 qxfacx 拉取完整培养方案（含模块树与课程池）。 */
+    public ProgramCatalogBundle fetchProgramCatalog(
+            MemoryCookieJar jar,
+            List<Integer> entryYears,
+            String keyword,
+            boolean fullYear,
+            Set<String> existingDetailedCodes,
+            Set<String> existingDetailedKeys,
+            Consumer<List<SourceStatus>> progressCallback) {
         OffsetDateTime fetchedAt = OffsetDateTime.now();
-        List<RawProgramCatalogItem> programs = new ArrayList<>();
+        List<RawProgramCatalogItem> candidates = new ArrayList<>();
         List<SourceStatus> sources = new ArrayList<>();
+
+        List<String> keywords = fullYear ? List.of() : splitKeywords(keyword);
+        int maxFetch = fullYear ? 300 : (keywords.isEmpty() ? 5 : 15);
+        Set<String> skipCodes = existingDetailedCodes == null ? Set.of() : existingDetailedCodes;
+        Set<String> skipKeys = existingDetailedKeys == null ? Set.of() : existingDetailedKeys;
+        int skippedExisting = 0;
 
         activateApp(jar, "qxfacx");
         int pageSize = 200;
@@ -366,7 +384,7 @@ public class NjuEhallClient {
         for (Integer year : entryYears) {
             if (year == null) continue;
             String yearStr = String.valueOf(year);
-            int yearCount = 0;
+            int matchedCount = 0;
             try {
                 String qs =
                         "[{\"name\":\"NJDM\",\"value\":\""
@@ -400,12 +418,23 @@ public class NjuEhallClient {
                                                 text(r, "XLLXDM_DISPLAY", "XDLX_DISPLAY"),
                                                 ""),
                                         name);
+                        if (isNonMajorProgram(studyType, name)) {
+                            continue;
+                        }
+                        if (!matchesKeywords(keywords, name, major, code)) {
+                            continue;
+                        }
+                        String naturalKey = gradeYear + "|" + major + "|" + studyType;
+                        if (skipCodes.contains(code) || skipKeys.contains(naturalKey)) {
+                            skippedExisting++;
+                            continue;
+                        }
                         BigDecimal minCredits = decimalOrZero(text(r, "ZSYQXFXSZ", "ZDXF", "YQXF"));
                         String notes = firstNonEmpty(text(r, "XDYQ"), text(r, "PYMB"), "");
-                        programs.add(
+                        candidates.add(
                                 new RawProgramCatalogItem(
                                         code, name, major, gradeYear, studyType, minCredits, notes));
-                        yearCount++;
+                        matchedCount++;
                     }
                     int totalSize = extractTotalSize(resp, rows.size());
                     if (rows.size() < pageSize || page * pageSize >= totalSize) {
@@ -415,22 +444,242 @@ public class NjuEhallClient {
                 sources.add(
                         new SourceStatus(
                                 "program-" + yearStr,
-                                yearStr + " 级培养方案",
-                                yearCount > 0 ? "ok" : "partial",
-                                yearCount,
-                                yearCount + " 个方案"));
+                                yearStr + " 级检索",
+                                matchedCount > 0 || skippedExisting > 0 ? "ok" : "partial",
+                                matchedCount,
+                                "待导入 " + matchedCount + " 个新方案"));
             } catch (Exception e) {
-                log.warn("读取 {} 级 qxfacx 培养方案失败: {}", yearStr, e.getMessage());
+                log.warn("读取 {} 级 qxfacx 培养方案目录失败: {}", yearStr, e.getMessage());
                 sources.add(
                         new SourceStatus(
                                 "program-" + yearStr,
-                                yearStr + " 级培养方案",
+                                yearStr + " 级检索",
                                 "error",
-                                yearCount,
+                                0,
                                 "读取失败：" + safeReason(e)));
             }
         }
-        return new ProgramCatalogBundle(fetchedAt, programs, sources);
+
+        int truncated = Math.max(0, candidates.size() - maxFetch);
+        List<RawProgramCatalogItem> toFetch =
+                candidates.size() > maxFetch ? candidates.subList(0, maxFetch) : candidates;
+        int totalToFetch = toFetch.size();
+
+        List<RawProgramCatalogItem> programs = Collections.synchronizedList(new ArrayList<>());
+        AtomicInteger completed = new AtomicInteger(0);
+        AtomicInteger detailOk = new AtomicInteger(0);
+        AtomicInteger detailEmpty = new AtomicInteger(0);
+
+        if (totalToFetch > 0) {
+            if (progressCallback != null) {
+                List<SourceStatus> snap = new ArrayList<>(sources);
+                snap.add(
+                        new SourceStatus(
+                                "program-details",
+                                "完整结构与课程池",
+                                "running",
+                                0,
+                                "正在拉取 0 / " + totalToFetch + " 个…"));
+                progressCallback.accept(snap);
+            }
+            int threads = Math.min(4, totalToFetch);
+            ExecutorService pool = Executors.newFixedThreadPool(threads);
+            try {
+                List<CompletableFuture<Void>> futures = new ArrayList<>();
+                for (RawProgramCatalogItem candidate : toFetch) {
+                    futures.add(
+                            CompletableFuture.runAsync(
+                                    () -> {
+                                        try {
+                                            RawProgramCatalogItem detail =
+                                                    fetchProgramDetail(jar, candidate.code(), candidate);
+                                            if (detail != null && !detail.nodes().isEmpty()) {
+                                                programs.add(detail);
+                                                detailOk.incrementAndGet();
+                                            } else {
+                                                detailEmpty.incrementAndGet();
+                                            }
+                                        } catch (Exception e) {
+                                            log.warn(
+                                                    "拉取培养方案 {}({}) 详情失败: {}",
+                                                    candidate.name(),
+                                                    candidate.code(),
+                                                    e.getMessage());
+                                            detailEmpty.incrementAndGet();
+                                        } finally {
+                                            int done = completed.incrementAndGet();
+                                            if (progressCallback != null
+                                                    && (done % 5 == 0 || done == totalToFetch)) {
+                                                List<SourceStatus> snap = new ArrayList<>(sources);
+                                                snap.add(
+                                                        new SourceStatus(
+                                                                "program-details",
+                                                                "完整结构与课程池",
+                                                                "running",
+                                                                detailOk.get(),
+                                                                "已拉取 "
+                                                                        + done
+                                                                        + " / "
+                                                                        + totalToFetch
+                                                                        + " 个（成功 "
+                                                                        + detailOk.get()
+                                                                        + " 个）"));
+                                                progressCallback.accept(snap);
+                                            }
+                                        }
+                                    },
+                                    pool));
+                }
+                CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new)).join();
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+
+        StringBuilder detailSummary = new StringBuilder();
+        detailSummary.append("拉取完整结构 ").append(detailOk.get()).append(" 个");
+        if (skippedExisting > 0) {
+            detailSummary.append("，已跳过库内完整方案 ").append(skippedExisting).append(" 个");
+        }
+        if (detailEmpty.get() > 0) {
+            detailSummary.append("，无结构跳过 ").append(detailEmpty.get()).append(" 个");
+        }
+        if (truncated > 0) {
+            detailSummary
+                    .append("（单次上限 ")
+                    .append(maxFetch)
+                    .append(" 个，另有 ")
+                    .append(truncated)
+                    .append(" 个未拉取，请切换全年模式或缩小关键词）");
+        }
+        sources.add(
+                new SourceStatus(
+                        "program-details",
+                        "完整结构与课程池",
+                        detailOk.get() > 0 || skippedExisting > 0 ? "ok" : "partial",
+                        detailOk.get(),
+                        detailSummary.toString()));
+
+        return new ProgramCatalogBundle(fetchedAt, new ArrayList<>(programs), sources);
+    }
+
+    /** 拉取单个培养方案的完整元数据、模块树（kzcx.do）与课程列表（kzkccxnddz.do）。 */
+    public RawProgramCatalogItem fetchProgramDetail(
+            MemoryCookieJar jar, String pyfadm, RawProgramCatalogItem fallback) throws Exception {
+        if (pyfadm == null || pyfadm.isBlank()) return null;
+
+        // 1) 基本信息 qxpyfacx.do
+        String name = fallback != null ? fallback.name() : "";
+        String major = fallback != null ? fallback.major() : "";
+        Integer gradeYear = fallback != null ? fallback.gradeYear() : null;
+        String studyType = fallback != null ? fallback.studyType() : "主修";
+        BigDecimal minCredits = fallback != null ? fallback.minCredits() : BigDecimal.ZERO;
+        String notes = fallback != null ? fallback.requirementText() : "";
+
+        try {
+            JsonNode metaResp =
+                    postJwapp(
+                            jar,
+                            "qxfacx",
+                            "/jwpubapp/modules/pyfa/qxpyfacx.do",
+                            Map.of("PYFADM", pyfadm));
+            List<JsonNode> metaRows = extractRows(metaResp);
+            if (!metaRows.isEmpty()) {
+                JsonNode r = metaRows.get(0);
+                name = firstNonEmpty(text(r, "PYFAMC"), name);
+                major = firstNonEmpty(text(r, "ZYDM_DISPLAY", "ZYMC"), major, extractMajorFromName(name));
+                Integer parsedYear = intOrNull(text(r, "NJDM", "NJDM_DISPLAY", "XZNJ"));
+                if (parsedYear != null) gradeYear = parsedYear;
+                studyType = inferStudyType(firstNonEmpty(text(r, "XDLXDM_DISPLAY", "FAXZDM_DISPLAY"), studyType), name);
+                String xdyq = text(r, "XDYQ");
+                notes = firstNonEmpty(xdyq, text(r, "PYMB"), notes);
+                BigDecimal rawCredits = decimalOrZero(text(r, "ZSYQXFXSZ", "ZSYQXF", "ZDXF"));
+                if (rawCredits.compareTo(BigDecimal.ZERO) > 0) {
+                    minCredits = rawCredits;
+                } else {
+                    BigDecimal extracted = extractTotalCreditsFromText(xdyq);
+                    if (extracted.compareTo(BigDecimal.ZERO) > 0) {
+                        minCredits = extracted;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.debug("qxpyfacx.do 读取 {} 失败，回退摘要: {}", pyfadm, e.getMessage());
+        }
+
+        if (name.isEmpty()) return null;
+        if (major.isEmpty()) major = name;
+
+        // 2) 模块树 kzcx.do
+        JsonNode treeResp =
+                postJwapp(jar, "qxfacx", "/jwpubapp/modules/pyfa/kzcx.do", Map.of("PYFADM", pyfadm));
+        List<RawProgramNode> nodes = new ArrayList<>();
+        for (JsonNode r : extractRows(treeResp)) {
+            String kzh = text(r, "KZH", "WID");
+            String kzm = text(r, "KZM");
+            if (kzh.isEmpty() || kzm.isEmpty()) continue;
+            String parentKzh = text(r, "FKZH");
+            if ("-1".equals(parentKzh) || "0".equals(parentKzh)) {
+                parentKzh = "";
+            }
+            double sortOrder = doubleOrDefault(text(r, "PX"), 999.0);
+            BigDecimal zsxdxf = decimalOrZero(text(r, "ZSXDXF"));
+            BigDecimal kczxf = decimalOrZero(text(r, "KCZXF"));
+            BigDecimal nodeCredits =
+                    zsxdxf.compareTo(BigDecimal.ZERO) > 0
+                            ? zsxdxf
+                            : ("01".equals(text(r, "KZLXDM")) && kczxf.compareTo(BigDecimal.ZERO) > 0
+                                    ? kczxf
+                                    : BigDecimal.ZERO);
+            int minCourses = Math.max(0, intOrDefault(text(r, "ZSXDMS"), 0));
+            int minSubgroups = Math.max(0, intOrDefault(text(r, "ZSWCKZS"), 0));
+            String courseCategory = text(r, "KCLBDM_DISPLAY");
+            String nodeNotes = firstNonEmpty(text(r, "XDYQC"), text(r, "XDYQ"), text(r, "BZ"), "");
+            nodes.add(
+                    new RawProgramNode(
+                            kzh,
+                            parentKzh,
+                            kzm,
+                            sortOrder,
+                            nodeCredits,
+                            minCourses,
+                            minSubgroups,
+                            courseCategory,
+                            nodeNotes));
+        }
+
+        // 3) 全部课程 kzkccxnddz.do
+        JsonNode courseResp =
+                postJwapp(
+                        jar,
+                        "qxfacx",
+                        "/jwpubapp/modules/pyfa/kzkccxnddz.do",
+                        Map.of("PYFADM", pyfadm, "pageSize", "999", "pageNumber", "1"));
+        List<RawProgramCourse> courses = new ArrayList<>();
+        for (JsonNode r : extractRows(courseResp)) {
+            String kzh = text(r, "KZH");
+            String courseCode = text(r, "KCH", "KCDM");
+            String courseName = text(r, "KCM", "KCMC");
+            if (kzh.isEmpty() || courseCode.isEmpty() || courseName.isEmpty()) continue;
+            BigDecimal credits = decimalOrZero(text(r, "XF"));
+            String dept = firstNonEmpty(text(r, "KKDWDM_DISPLAY"), "未标明院系");
+            String cat =
+                    firstNonEmpty(
+                            text(r, "KCLBDM_DISPLAY"),
+                            text(r, "KCXZDM_DISPLAY"),
+                            inferCategoryFromCode(courseCode));
+            String nature = text(r, "KCXZDM_DISPLAY");
+            String by1 = text(r, "BY1_DISPLAY");
+            boolean required =
+                    nature.contains("必修")
+                            || nature.contains("核心")
+                            || by1.contains("准入")
+                            || by1.contains("准出");
+            courses.add(new RawProgramCourse(kzh, courseCode, courseName, credits, dept, cat, required));
+        }
+
+        return new RawProgramCatalogItem(
+                pyfadm, name, major, gradeYear, studyType, minCredits, notes, nodes, courses);
     }
 
     private static String extractMajorFromName(String name) {
@@ -882,6 +1131,59 @@ public class NjuEhallClient {
     private static int intOrDefault(String s, int fallback) {
         Integer v = intOrNull(s);
         return v == null ? fallback : v;
+    }
+
+    private static double doubleOrDefault(String s, double fallback) {
+        if (s == null || s.isBlank()) return fallback;
+        try {
+            return Double.parseDouble(s.trim());
+        } catch (Exception e) {
+            return fallback;
+        }
+    }
+
+    private static final Pattern TOTAL_CREDITS_PATTERN =
+            Pattern.compile("(?:应修总学分|总学分|毕业总学分)[：:为\\s]*(\\d+(?:\\.\\d+)?)");
+
+    private static BigDecimal extractTotalCreditsFromText(String text) {
+        if (text == null || text.isBlank()) return BigDecimal.ZERO;
+        Matcher m = TOTAL_CREDITS_PATTERN.matcher(text);
+        if (m.find()) {
+            return decimalOrZero(m.group(1));
+        }
+        return BigDecimal.ZERO;
+    }
+
+    private static List<String> splitKeywords(String keyword) {
+        if (keyword == null || keyword.isBlank()) return List.of();
+        List<String> out = new ArrayList<>();
+        for (String part : keyword.split("[,，、;；\\s]+")) {
+            String trimmed = part.trim().toLowerCase(Locale.ROOT);
+            if (!trimmed.isEmpty()) out.add(trimmed);
+        }
+        return out;
+    }
+
+    private static boolean matchesKeywords(
+            List<String> keywords, String name, String major, String code) {
+        if (keywords.isEmpty()) return true;
+        String hay = (name + " " + major + " " + code).toLowerCase(Locale.ROOT);
+        for (String kw : keywords) {
+            if (hay.contains(kw)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isNonMajorProgram(String studyType, String name) {
+        String s = studyType == null ? "" : studyType;
+        String n = name == null ? "" : name;
+        return s.contains("辅修")
+                || s.contains("双学位")
+                || n.contains("辅修")
+                || n.contains("双学位")
+                || n.contains("微专业")
+                || n.contains("第二专业")
+                || n.contains("二专业");
     }
 
     private static String safeReason(Exception e) {
