@@ -55,16 +55,27 @@ public class SchoolAuthGatewayService {
     }
 
     public String createAuthSession(long runId, long studentId) {
-        return createSession(runId, studentId, SyncMode.STUDENT_SYNC, List.of());
+        return createSession(runId, studentId, SyncMode.STUDENT_SYNC, List.of(), null, false);
     }
 
-    public String createAdminProgramSession(long runId, long adminId, List<Integer> targetYears) {
+    public String createAdminProgramSession(
+            long runId, long adminId, List<Integer> targetYears, String targetKeyword, boolean fullYear) {
         return createSession(
-                runId, adminId, SyncMode.ADMIN_PROGRAMS, targetYears == null ? List.of() : List.copyOf(targetYears));
+                runId,
+                adminId,
+                SyncMode.ADMIN_PROGRAMS,
+                targetYears == null ? List.of() : List.copyOf(targetYears),
+                targetKeyword,
+                fullYear);
     }
 
     private String createSession(
-            long runId, long actorId, SyncMode mode, List<Integer> targetYears) {
+            long runId,
+            long actorId,
+            SyncMode mode,
+            List<Integer> targetYears,
+            String targetKeyword,
+            boolean fullYear) {
         purgeExpired();
         String state = randomToken();
         String sessionId = randomToken();
@@ -75,6 +86,8 @@ public class SchoolAuthGatewayService {
                         actorId,
                         mode,
                         targetYears,
+                        targetKeyword,
+                        fullYear,
                         state,
                         sessionId,
                         new MemoryCookieJar(),
@@ -274,6 +287,8 @@ public class SchoolAuthGatewayService {
         public final long studentId;
         public final SyncMode mode;
         public final List<Integer> targetYears;
+        public final String targetKeyword;
+        public final boolean fullYear;
         public final String state;
         public final String sessionId;
         public final MemoryCookieJar jar;
@@ -284,6 +299,8 @@ public class SchoolAuthGatewayService {
                 long studentId,
                 SyncMode mode,
                 List<Integer> targetYears,
+                String targetKeyword,
+                boolean fullYear,
                 String state,
                 String sessionId,
                 MemoryCookieJar jar,
@@ -292,6 +309,8 @@ public class SchoolAuthGatewayService {
             this.studentId = studentId;
             this.mode = mode;
             this.targetYears = targetYears;
+            this.targetKeyword = targetKeyword;
+            this.fullYear = fullYear;
             this.state = state;
             this.sessionId = sessionId;
             this.jar = jar;

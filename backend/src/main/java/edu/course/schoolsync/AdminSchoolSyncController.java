@@ -28,7 +28,10 @@ public class AdminSchoolSyncController {
             @AuthenticationPrincipal Jwt jwt,
             @RequestBody(required = false) AdminProgramSyncRequest request) {
         return service.startAdminProgramSync(
-                Actor.id(jwt), request == null ? null : request.entryYears());
+                Actor.id(jwt),
+                request == null ? null : request.entryYears(),
+                request == null ? null : request.keyword(),
+                request != null && Boolean.TRUE.equals(request.fullYear()));
     }
 
     @GetMapping("/runs/{runId}")

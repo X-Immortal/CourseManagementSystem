@@ -61,7 +61,7 @@ const termBySource = new Map([
 const accounts = [
   { id: 1, username: 'student', name: '林初', role: 'STUDENT', major: '软件工程', year: 2024 },
   { id: 2, username: 'teacher', name: '沈清和', role: 'TEACHER', major: null, year: null },
-  { id: 3, username: 'admin', name: '教务演示员', role: 'ADMIN', major: null, year: null },
+  { id: 3, username: 'admin', name: '系统管理员', role: 'ADMIN', major: null, year: null },
   { id: 4, username: 'student2', name: '何远', role: 'STUDENT', major: '软件工程', year: 2025 },
   { id: 5, username: 'teacher2', name: '赵以宁', role: 'TEACHER', major: null, year: null },
   { id: 6, username: 'student3', name: '周叙', role: 'STUDENT', major: '历史学', year: 2024 },

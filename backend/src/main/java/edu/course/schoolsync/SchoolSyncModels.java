@@ -96,15 +96,47 @@ public final class SchoolSyncModels {
             int capacity,
             Integer enrolledCount) {}
 
+    public record RawProgramNode(
+            String kzh,
+            String parentKzh,
+            String name,
+            double sortOrder,
+            BigDecimal minCredits,
+            int minCourses,
+            int minSubgroups,
+            String courseCategory,
+            String notes) {}
+
+    public record RawProgramCourse(
+            String kzh,
+            String courseCode,
+            String courseName,
+            BigDecimal credits,
+            String department,
+            String category,
+            boolean required) {}
+
     public record RawProgramScheme(
             String code,
             String name,
             String major,
             Integer gradeYear,
             BigDecimal minCredits,
-            String requirementText) {}
+            String requirementText,
+            List<RawProgramNode> nodes,
+            List<RawProgramCourse> courses) {
+        public RawProgramScheme(
+                String code,
+                String name,
+                String major,
+                Integer gradeYear,
+                BigDecimal minCredits,
+                String requirementText) {
+            this(code, name, major, gradeYear, minCredits, requirementText, List.of(), List.of());
+        }
+    }
 
-    public record AdminProgramSyncRequest(List<Integer> entryYears) {}
+    public record AdminProgramSyncRequest(List<Integer> entryYears, String keyword, Boolean fullYear) {}
 
     public record RawProgramCatalogItem(
             String code,
@@ -113,7 +145,20 @@ public final class SchoolSyncModels {
             Integer gradeYear,
             String studyType,
             BigDecimal minCredits,
-            String requirementText) {}
+            String requirementText,
+            List<RawProgramNode> nodes,
+            List<RawProgramCourse> courses) {
+        public RawProgramCatalogItem(
+                String code,
+                String name,
+                String major,
+                Integer gradeYear,
+                String studyType,
+                BigDecimal minCredits,
+                String requirementText) {
+            this(code, name, major, gradeYear, studyType, minCredits, requirementText, List.of(), List.of());
+        }
+    }
 
     public record ProgramCatalogBundle(
             OffsetDateTime fetchedAt,

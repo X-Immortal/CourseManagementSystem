@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  ElBacktop,
   ElButton,
   ElInput,
   ElOption,
@@ -73,7 +74,7 @@ function saved() {
 }
 </script>
 <template>
-  <section class="teaching-panel">
+  <section class="teaching-panel catalog-page">
     <div class="teaching-head">
       <h2 style="margin: 0">课程与开课库</h2>
       <el-radio-group v-model="tab" aria-label="课程与开课库视图">
@@ -156,5 +157,27 @@ function saved() {
       @saved="saved"
       @close="reviewOpen = false"
     />
+    <el-backtop :right="48" :bottom="56" :visibility-height="220" aria-label="回到顶部">
+      <svg
+        viewBox="0 0 24 24"
+        width="18"
+        height="18"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M12 19V5" />
+        <path d="M5 12l7-7 7 7" />
+      </svg>
+    </el-backtop>
   </section>
 </template>
+<style scoped>
+.catalog-page {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+</style>

@@ -87,7 +87,12 @@ public class SchoolAuthController {
                 String redirectUrl;
                 if (session.mode == SchoolAuthGatewayService.SyncMode.ADMIN_PROGRAMS) {
                     syncService.dispatchAdminProgramSync(
-                            session.runId, session.studentId, session.targetYears, session.jar);
+                            session.runId,
+                            session.studentId,
+                            session.targetYears,
+                            session.targetKeyword,
+                            session.fullYear,
+                            session.jar);
                     redirectUrl = "/admin/programs?programSyncRunId=" + session.runId;
                 } else {
                     syncService.dispatchLiveSync(session.runId, session.studentId, session.jar);

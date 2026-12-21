@@ -182,7 +182,7 @@ async function handleSave(): Promise<void> {
         displayName: form.displayName.trim(),
         role: form.role,
         password: form.password.trim() || undefined,
-        department: form.department.trim() || null,
+        department: form.role === 'STUDENT' ? form.department.trim() || null : null,
         major: form.role === 'STUDENT' ? form.major.trim() || null : null,
         entryYear: form.role === 'STUDENT' ? (form.entryYear ?? null) : null,
         email: form.email.trim() || null,
@@ -198,7 +198,7 @@ async function handleSave(): Promise<void> {
     } else if (editingId.value != null) {
       await accountApi.adminUpdateAccount(editingId.value, {
         displayName: form.displayName.trim(),
-        department: form.department.trim() || null,
+        department: editingRole.value === 'STUDENT' ? form.department.trim() || null : null,
         major: editingRole.value === 'STUDENT' ? form.major.trim() || null : null,
         entryYear: editingRole.value === 'STUDENT' ? (form.entryYear ?? null) : null,
         email: form.email.trim() || null,
@@ -315,12 +315,12 @@ onMounted(() => {
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="专业 / 院系" min-width="160">
+        <el-table-column label="专业 / 年级" min-width="160">
           <template #default="{ row }">
             <span v-if="row.role === 'STUDENT'">
               {{ row.major || '—' }}<span v-if="row.entryYear"> · {{ row.entryYear }}级</span>
             </span>
-            <span v-else>{{ row.department || '—' }}</span>
+            <span v-else>—</span>
           </template>
         </el-table-column>
         <el-table-column prop="email" label="邮箱" min-width="180">
@@ -415,10 +415,10 @@ onMounted(() => {
         <el-form-item v-if="drawerMode === 'create'" label="要求首次登录修改密码">
           <el-switch v-model="form.mustChangePassword" />
         </el-form-item>
-        <el-form-item label="所属院系 / 单位">
-          <el-input v-model="form.department" maxlength="100" clearable />
-        </el-form-item>
         <template v-if="form.role === 'STUDENT'">
+          <el-form-item label="所属院系">
+            <el-input v-model="form.department" maxlength="100" clearable />
+          </el-form-item>
           <el-form-item label="专业">
             <el-input v-model="form.major" maxlength="100" clearable />
           </el-form-item>

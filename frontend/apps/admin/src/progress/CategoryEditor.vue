@@ -1,11 +1,33 @@
 <script setup lang="ts">
-import { ElButton, ElCheckbox, ElInput, ElInputNumber, ElOption, ElSelect } from 'element-plus';
+import {
+  ElButton,
+  ElCheckbox,
+  ElInput,
+  ElInputNumber,
+  ElOption,
+  ElSelect,
+  ElSelectV2,
+} from 'element-plus';
+import { computed, ref } from 'vue';
 import type { NewCategory, Options } from '@cms/shared/progress';
 import { emptyCategory } from './planEditor';
-const props = defineProps<{ catalog: Options['courses'] }>();
+const props = defineProps<{
+  catalog: Options['courses'];
+  catalogOptions?: { value: number; label: string }[];
+}>();
 const model = defineModel<NewCategory>({ required: true });
 defineEmits<{ remove: [] }>();
+const showCourses = ref(model.value.courses.length <= 5);
+const selectOptions = computed(
+  () =>
+    props.catalogOptions ??
+    props.catalog.map((item) => ({
+      value: item.id,
+      label: `${item.code} · ${item.name}`,
+    })),
+);
 function addCourse() {
+  showCourses.value = true;
   const course = props.catalog.find((c) => !model.value.courses.some((p) => p.courseId === c.id));
   if (course)
     model.value.courses.push({
@@ -72,34 +94,43 @@ function addCourse() {
     <p v-if="model.rules?.length" class="rule-note">
       此节点含 {{ model.rules.length }} 条动态匹配规则，使用下方“结构化导入/导出”维护。
     </p>
-    <div v-for="(c, i) in model.courses" :key="i" class="pool-row">
-      <div class="field">
-        <span>课程</span>
-        <el-select v-model="c.courseId" style="width: 240px">
-          <el-option
-            v-for="item in catalog"
-            :key="item.id"
-            :value="item.id"
-            :label="`${item.code} · ${item.name}`"
-          />
-        </el-select>
-      </div>
-      <div class="field">
-        <span>认定学分（留空按目录）</span>
-        <el-input-number
-          v-model="c.creditOverride"
-          :min="0"
-          :precision="2"
-          :controls="false"
-          placeholder="按目录学分"
-          style="width: 130px"
-        />
-      </div>
-      <div class="field"><span>认定依据</span><el-input v-model="c.ruleNote" /></div>
-      <el-checkbox v-model="c.required">必选</el-checkbox>
-      <el-checkbox v-model="c.countsTowardTotal">计入毕业总学分</el-checkbox>
-      <el-button size="small" @click="model.courses.splice(i, 1)">移出课程池</el-button>
+    <div v-if="model.courses.length" class="pool-toggle">
+      <el-button link type="primary" size="small" @click="showCourses = !showCourses">
+        {{
+          showCourses
+            ? `收起课程池（${model.courses.length} 门）`
+            : `展开编辑课程池（${model.courses.length} 门）`
+        }}
+      </el-button>
     </div>
+    <template v-if="showCourses">
+      <div v-for="(c, i) in model.courses" :key="i" class="pool-row">
+        <div class="field">
+          <span>课程</span>
+          <el-select-v2
+            v-model="c.courseId"
+            :options="selectOptions"
+            filterable
+            style="width: 260px"
+          />
+        </div>
+        <div class="field">
+          <span>认定学分（留空按目录）</span>
+          <el-input-number
+            v-model="c.creditOverride"
+            :min="0"
+            :precision="2"
+            :controls="false"
+            placeholder="按目录学分"
+            style="width: 130px"
+          />
+        </div>
+        <div class="field"><span>认定依据</span><el-input v-model="c.ruleNote" /></div>
+        <el-checkbox v-model="c.required">必选</el-checkbox>
+        <el-checkbox v-model="c.countsTowardTotal">计入毕业总学分</el-checkbox>
+        <el-button size="small" @click="model.courses.splice(i, 1)">移出课程池</el-button>
+      </div>
+    </template>
     <div class="tools">
       <el-button size="small" @click="addCourse">添加课程</el-button
       ><el-button size="small" @click="model.children.push(emptyCategory())">添加子类别</el-button
@@ -110,6 +141,7 @@ function addCourse() {
       :key="i"
       v-model="model.children[i]!"
       :catalog="catalog"
+      :catalog-options="selectOptions"
       @remove="model.children.splice(i, 1)"
     />
   </fieldset>

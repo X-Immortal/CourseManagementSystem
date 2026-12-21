@@ -2,13 +2,7 @@
 import { ElButton, ElDialog, ElInput } from 'element-plus';
 import { computed, ref } from 'vue';
 import { usePortal } from '@cms/shared';
-import {
-  catalogApi,
-  meetingText,
-  timeText,
-  weekday,
-  type Section,
-} from '@cms/shared/teaching/catalog';
+import { catalogApi, meetingText, timeText, type Section } from '@cms/shared/teaching/catalog';
 import { useTeachingAction, useTeachingQuery } from '@cms/shared/teaching/useTeaching';
 
 const props = defineProps<{ section: Section; mode: 'preview' | 'close' | 'cancel' }>();
@@ -24,9 +18,6 @@ const {
 );
 const { busy, failure, run } = useTeachingAction();
 const reason = ref('');
-const missingMeetings = computed(
-  () => p.value?.details.section.timeKind === 'FIXED' && !p.value.details.meetings.length,
-);
 function apply() {
   void run(
     async () => {
@@ -46,7 +37,7 @@ function apply() {
   <el-dialog
     :model-value="true"
     class="teaching-dialog"
-    :title="mode === 'preview' ? '学生视角预览' : mode === 'close' ? '结束选课' : '停开教学班'"
+    :title="mode === 'preview' ? '教学班详情' : mode === 'close' ? '结束选课' : '停开教学班'"
     @close="emit('close')"
   >
     <div v-if="error" role="alert" class="teaching-error">
@@ -67,59 +58,30 @@ function apply() {
           {{ p.details.section.department }} / {{ p.details.section.category }} · 已选
           {{ p.details.section.enrolled }} / {{ p.details.section.capacity }} 人
         </p>
-        <div>{{ p.details.section.description || '课程简介待发布' }}</div>
+        <div v-if="p.details.section.description">{{ p.details.section.description }}</div>
         <strong>{{ timeText[p.details.section.timeKind] }}</strong>
         <div v-for="(m, i) in p.details.effective" :key="i">{{ meetingText(m) }}</div>
         <p>
           面向 {{ p.details.section.requiredMajor || '全部专业' }} ·
           {{ p.details.section.requiredYear ? p.details.section.requiredYear + ' 级' : '全部年级' }}
         </p>
-        <p>
-          补选窗口 {{ new Date(p.term.enrollmentOpens).toLocaleString() }} 至
-          {{ new Date(p.term.enrollmentCloses).toLocaleString() }}<br />
-          逐班补选截止
-          {{
-            p.details.section.addDeadline
-              ? new Date(p.details.section.addDeadline).toLocaleString()
-              : '随学期窗口'
-          }}
-          · 退选截止
-          {{
-            p.details.section.dropDeadline
-              ? new Date(p.details.section.dropDeadline).toLocaleString()
-              : '随学期窗口'
-          }}
-        </p>
-        <div>
-          <strong>考核说明</strong>
-          <p>{{ p.details.section.assessment || '待发布' }}</p>
-          <strong>教学大纲</strong>
-          <p>{{ p.details.section.syllabus || '待发布' }}</p>
-          <strong>教学周历</strong>
-          <p>{{ p.details.section.calendar || '待发布' }}</p>
-          <span class="teaching-caption"
-            >内容更新
-            {{
-              p.details.section.contentUpdatedAt
-                ? new Date(p.details.section.contentUpdatedAt).toLocaleString()
-                : '待发布'
-            }}</span
-          >
-        </div>
-        <p v-if="missingMeetings" class="teaching-error">发布前请补全固定课时。</p>
-        <div v-if="p.conflicts.length" class="teaching-error">
-          <strong>排课冲突</strong>
-          <div v-for="(c, i) in p.conflicts" :key="i">
-            第 {{ c.week }} 周 {{ weekday(c.weekday) }} 第 {{ c.firstPeriod }}–{{
-              c.lastPeriod
-            }}
-            节，{{ c.name }} {{ c.classCode }} 班 ·
-            {{
-              [c.teacherConflict ? '教师' : '', c.roomConflict ? '教室 ' + c.room : '']
-                .filter(Boolean)
-                .join('、')
-            }}占用
-          </div>
+        <div
+          v-if="
+            p.details.section.assessment || p.details.section.syllabus || p.details.section.calendar
+          "
+        >
+          <template v-if="p.details.section.assessment">
+            <strong>考核说明</strong>
+            <p>{{ p.details.section.assessment }}</p>
+          </template>
+          <template v-if="p.details.section.syllabus">
+            <strong>教学大纲</strong>
+            <p>{{ p.details.section.syllabus }}</p>
+          </template>
+          <template v-if="p.details.section.calendar">
+            <strong>教学周历</strong>
+            <p>{{ p.details.section.calendar }}</p>
+          </template>
         </div>
       </div>
       <p v-else-if="mode === 'close'">
@@ -143,10 +105,7 @@ function apply() {
         <el-button
           :type="mode === 'cancel' ? 'danger' : 'primary'"
           :loading="busy"
-          :disabled="
-            (mode === 'preview' && (missingMeetings || !!p.conflicts.length)) ||
-            (mode === 'cancel' && !reason.trim())
-          "
+          :disabled="mode === 'cancel' && !reason.trim()"
           @click="apply"
         >
           {{ mode === 'preview' ? '确认发布' : mode === 'close' ? '确认结束选课' : '确认停开' }}
